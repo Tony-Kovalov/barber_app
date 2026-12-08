@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Barbershop CRM</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #ffffff);
+      --sec-bg: var(--tg-theme-secondary-bg-color, #f4f4f5);
+      --text: var(--tg-theme-text-color, #18181b);
+      --hint: var(--tg-theme-hint-color, #71717a);
+      --btn: var(--tg-theme-button-color, #2563eb);
+      --btn-text: var(--tg-theme-button-text-color, #ffffff);
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { margin: 0; padding: 14px 14px 90px; background: var(--bg); color: var(--text); }
+    
+    /* Верхні вкладки */
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; background: var(--sec-bg); padding: 4px; border-radius: 12px; }
+    .tab { flex: 1; text-align: center; padding: 10px; border-radius: 9px; font-weight: 600; font-size: 14px; cursor: pointer; }
+    .tab.active { background: var(--bg); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+
+    h2 { font-size: 13px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--hint); }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; background: var(--btn); color: var(--btn-text); margin-bottom: 10px; }
+
+    /* Майстри та послуги */
+    .masters, .dates { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .master-card { flex: 0 0 115px; background: var(--sec-bg); border-radius: 14px; padding: 10px; text-align: center; border: 2px solid transparent; cursor: pointer; }
+    .master-card.active { border-color: var(--btn); }
+    .master-card img { width: 58px; height: 58px; border-radius: 50%; object-fit: cover; margin-bottom: 6px; }
+    .master-name { font-weight: 600; font-size: 14px; }
+    .master-role { font-size: 11px; color: var(--hint); }
+
+    .service-item { display: flex; justify-content: space-between; align-items: center; background: var(--sec-bg); padding: 12px 14px; border-radius: 12px; margin-bottom: 8px; border: 2px solid transparent; cursor: pointer; }
+    .service-item.active { border-color: var(--btn); }
+    .srv-title { font-weight: 600; font-size: 15px; }
+    .srv-meta { font-size: 12px; color: var(--hint); margin-top: 2px; }
+    .srv-price { font-weight: 700; color: var(--btn); }
+
+    .date-chip { flex: 0 0 auto; padding: 9px 13px; background: var(--sec-bg); border-radius: 10px; font-size: 13px; font-weight: 600; border: 2px solid transparent; cursor: pointer; }
+    .date-chip.active { background: var(--btn); color: var(--btn-text); }
+
+    .times-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .time-slot { padding: 10px 0; text-align: center; background: var(--sec-bg); border-radius: 10px; font-size: 14px; font-weight: 600; border: 2px solid transparent; cursor: pointer; }
+    .time-slot.active { background: var(--btn); color: var(--btn-text); }
+
+    /* Картки записів (для клієнта, майстра та адміна) */
+    .booking-card { background: var(--sec-bg); border-radius: 14px; padding: 14px; margin-bottom: 10px; border-left: 4px solid var(--btn); }
+    .booking-top { display: flex; justify-content: space-between; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+    .booking-detail { font-size: 13px; color: var(--hint); margin-bottom: 4px; }
+    .btn-cancel { margin-top: 8px; padding: 8px 12px; border: none; border-radius: 8px; background: rgba(239, 68, 68, 0.15); color: var(--danger); font-weight: 600; font-size: 13px; cursor: pointer; }
+    .btn-block { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--btn); color: var(--btn-text); font-weight: 600; font-size: 14px; margin-top: 10px; cursor: pointer; }
+
+    input, select { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(120,120,120,0.3); background: var(--sec-bg); color: var(--text); font-size: 15px; margin-bottom: 10px; }
+    #loader { text-align: center; padding: 50px 20px; color: var(--hint); }
+  </style>
+</head>
+<body>
+
+<div id="loader">Завантаження системи...</div>
+
+<!-- ІНТЕРФЕЙС КЛІЄНТА -->
+<div id="clientView" style="display:none;">
+  <div class="tabs">
+    <div class="tab active" id="tabBook" onclick="switchClientTab('book')">✂️ Записатися</div>
+    <div class="tab" id="tabMy" onclick="switchClientTab('my')">📋 Мої записи</div>
+  </div>
+
+  <div id="clientBookSection">
+    <h2>1. Майстер</h2>
+    <div class="masters" id="mastersList"></div>
+
+    <h2>2. Послуги</h2>
+    <div id="servicesList"></div>
+
+    <h2>3. Дата</h2>
+    <div class="dates" id="clientDatesList"></div>
+
+    <h2>4. Вільний час</h2>
+    <div class="times-grid" id="timesGrid"></div>
+
+    <h2>5. Контакти</h2>
+    <input type="text" id="clientName" placeholder="Ваше ім'я">
+    <input type="tel" id="clientPhone" placeholder="Телефон (099...)">
+  </div>
+
+  <div id="clientMySection" style="display:none;">
+    <h2>Ваші активні записи</h2>
+    <div id="myBookingsList"></div>
+  </div>
+</div>
+
+<!-- ІНТЕРФЕЙС ПЕРСОНАЛУ (МАЙСТЕР / АДМІН) -->
+<div id="staffView" style="display:none;">
+  <div class="badge" id="roleBadge"></div>
+
+  <!-- Фільтр майстра доступний тільки адміну -->
+  <div id="adminMasterFilter" style="display:none;">
+    <h2>Фільтр по майстру</h2>
+    <select id="masterFilterSelect" onchange="renderStaffSchedule()"></select>
+  </div>
+
+  <h2>Оберіть дату</h2>
+  <div class="dates" id="staffDatesList"></div>
+
+  <h2>Розклад записів</h2>
+  <div id="staffScheduleList"></div>
+
+  <h2>Швидке блокування часу (Перерва / Вихідний)</h2>
+  <div style="display:flex; gap:8px;">
+    <select id="blockMasterSelect" style="display:none;"></select>
+    <select id="blockTimeSelect"></select>
+  </div>
+  <button class="btn-block" onclick="blockSlot()">🔒 Закрити цей слот (30 хв)</button>
+</div>
+
+<script>
+  const API_URL = 'ВСТАВТЕ_СЮДИ_URL_APPS_SCRIPT';
+  const tg = window.Telegram.WebApp;
+  tg.expand();
+
+  const user = tg.initDataUnsafe?.user || {};
+  const userId = user.id ? String(user.id) : '';
+
+  let appData = null;
+  let state = {
+    master: null,
+    selectedServices: new Set(),
+    date: null,
+    staffDate: null,
+    time: null
+  };
+
+  if (user.first_name) document.getElementById('clientName').value = user.first_name;
+
+  async function init() {
+    const res = await fetch(`${API_URL}?userId=${userId}`);
+    appData = await res.json();
+    document.getElementById('loader').style.display = 'none';
+
+    if (appData.role === 'admin' || appData.role === 'master') {
+      setupStaffView();
+    } else {
+      setupClientView();
+    }
+  }
+
+  // ================= ЛОГІКА КЛІЄНТА =================
+  function setupClientView() {
+    document.getElementById('clientView').style.display = 'block';
+    state.master = appData.masters[0];
+    renderMasters();
+    renderServices();
+    renderDates('clientDatesList', true);
+    renderMyBookings();
+  }
+
+  function switchClientTab(tab) {
+    document.getElementById('tabBook').classList.toggle('active', tab === 'book');
+    document.getElementById('tabMy').classList.toggle('active', tab === 'my');
+    document.getElementById('clientBookSection').style.display = tab === 'book' ? 'block' : 'none';
+    document.getElementById('clientMySection').style.display = tab === 'my' ? 'block' : 'none';
+    if (tab === 'my') tg.MainButton.hide();
+    else updateMainButton();
+  }
+
+  function renderMasters() {
+    document.getElementById('mastersList').innerHTML = appData.masters.map(m => `
+      <div class="master-card ${state.master.id === m.id ? 'active' : ''}" onclick="selectMaster('${m.id}')">
+        <img src="${m.photo}" alt="${m.name}">
+        <div class="master-name">${m.name}</div>
+        <div class="master-role">${m.role}</div>
+      </div>
+    `).join('');
+  }
+
+  function selectMaster(id) {
+    state.master = appData.masters.find(m => m.id === id);
+    state.time = null;
+    renderMasters();
+    renderTimes();
+    updateMainButton();
+  }
+
+  function renderServices() {
+    const step = appData.config.slotStep;
+    document.getElementById('servicesList').innerHTML = appData.services.map(s => `
+      <div class="service-item ${state.selectedServices.has(s.id) ? 'active' : ''}" onclick="toggleService('${s.id}')">
+        <div>
+          <div class="srv-title">${s.name}</div>
+          <div class="srv-meta">${s.slots * step} хв</div>
+        </div>
+        <div class="srv-price">${s.price} грн</div>
+      </div>
+    `).join('');
+  }
+
+  function toggleService(id) {
+    if (state.selectedServices.has(id)) state.selectedServices.delete(id);
+    else state.selectedServices.add(id);
+    state.time = null;
+    renderServices();
+    renderTimes();
+    updateMainButton();
+  }
+
+  function renderDates(containerId, isClient) {
+    const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+    const now = new Date();
+    let html = '';
+
+    for (let i = 0; i < appData.config.daysAhead; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const fullDate = `${dd}.${mm}.${d.getFullYear()}`;
+      
+      if (isClient && !state.date && i === 0) state.date = fullDate;
+      if (!isClient && !state.staffDate && i === 0) state.staffDate = fullDate;
+
+      const activeDate = isClient ? state.date : state.staffDate;
+      html += `<div class="date-chip ${activeDate === fullDate ? 'active' : ''}" onclick="selectDate('${fullDate}', ${isClient})">${dd}.${mm} (${days[d.getDay()]})</div>`;
+    }
+    document.getElementById(containerId).innerHTML = html;
+    if (isClient) renderTimes();
+    else renderStaffSchedule();
+  }
+
+  function selectDate(d, isClient) {
+    if (isClient) {
+      state.date = d;
+      state.time = null;
+      renderDates('clientDatesList', true);
+      updateMainButton();
+    } else {
+      state.staffDate = d;
+      renderDates('staffDatesList', false);
+    }
+  }
+
+  function renderTimes() {
+    const grid = document.getElementById('timesGrid');
+    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
+    const slotsNeeded = selectedSrvs.reduce((acc, s) => acc + s.slots, 0) || 1;
+
+    const busySet = new Set(
+      appData.bookings
+        .filter(b => b.date === state.date && b.master === state.master.name)
+        .map(b => b.time)
+    );
+
+    const now = new Date();
+    const todayStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+
+    const start = appData.config.workStart * 60;
+    const end = appData.config.workEnd * 60;
+    const step = appData.config.slotStep;
+    const allSlots = [];
+
+    for (let m = start; m < end; m += step) {
+      allSlots.push({
+        min: m,
+        str: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+      });
+    }
+
+    let html = '';
+    for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
+      // Відсікаємо минулий час на сьогодні
+      if (state.date === todayStr && allSlots[i].min <= nowMin + 15) continue;
+
+      let free = true;
+      for (let j = 0; j < slotsNeeded; j++) {
+        if (busySet.has(allSlots[i + j].str)) { free = false; break; }
+      }
+      if (free) {
+        const t = allSlots[i].str;
+        html += `<div class="time-slot ${state.time === t ? 'active' : ''}" onclick="selectTime('${t}')">${t}</div>`;
+      }
+    }
+    grid.innerHTML = html || '<div style="grid-column: 1/-1; color: var(--hint);">Немає вільних вікон</div>';
+  }
+
+  function selectTime(t) {
+    state.time = t;
+    renderTimes();
+    updateMainButton();
+  }
+
+  function renderMyBookings() {
+    const mine = appData.bookings.filter(b => b.isMine && !b.isContinuation);
+    const list = document.getElementById('myBookingsList');
+    if (mine.length === 0) {
+      list.innerHTML = '<div style="color:var(--hint);">У вас немає активних записів.</div>';
+      return;
+    }
+    list.innerHTML = mine.map(b => `
+      <div class="booking-card">
+        <div class="booking-top"><span>📅 ${b.date} о ${b.time}</span><span>${b.price} грн</span></div>
+        <div class="booking-detail">💈 Майстер: <b>${b.master}</b></div>
+        <div class="booking-detail">✂️ ${b.services}</div>
+        <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати запис</button>
+      </div>
+    `).join('');
+  }
+
+  function updateMainButton() {
+    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
+    if (selectedSrvs.length > 0 && state.time) {
+      const total = selectedSrvs.reduce((acc, s) => acc + s.price, 0);
+      tg.MainButton.setText(`ЗАПИСАТИСЯ • ${total} ГРН`);
+      tg.MainButton.show();
+    } else {
+      tg.MainButton.hide();
+    }
+  }
+
+  tg.MainButton.onClick(async () => {
+    const name = document.getElementById('clientName').value.trim();
+    const phone = document.getElementById('clientPhone').value.trim();
+    if (!name || !phone) {
+      tg.showAlert('Вкажіть ім’я та телефон.');
+      return;
+    }
+
+    tg.MainButton.showProgress();
+    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
+    const payload = {
+      action: 'book',
+      masterName: state.master.name,
+      date: state.date,
+      time: state.time,
+      servicesText: selectedSrvs.map(s => s.name).join(' + '),
+      totalPrice: selectedSrvs.reduce((acc, s) => acc + s.price, 0),
+      totalSlots: selectedSrvs.reduce((acc, s) => acc + s.slots, 0),
+      clientName: name,
+      phone: phone,
+      chatId: userId
+    };
+
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+    const result = await res.json();
+    tg.MainButton.hideProgress();
+
+    if (result.status === 'ok') tg.close();
+    else tg.showAlert(result.message || 'Помилка запису');
+  });
+
+  // ================= ЛОГІКА ПЕРСОНАЛУ (МАЙСТЕР / АДМІН) =================
+  function setupStaffView() {
+    document.getElementById('staffView').style.display = 'block';
+    const badge = document.getElementById('roleBadge');
+
+    if (appData.role === 'admin') {
+      badge.innerText = '👑 РЕЖИМ АДМІНІСТРАТОРА';
+      document.getElementById('adminMasterFilter').style.display = 'block';
+      document.getElementById('blockMasterSelect').style.display = 'block';
+
+      const options = appData.masters.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+      document.getElementById('masterFilterSelect').innerHTML = `<option value="ALL">Всі майстри</option>` + options;
+      document.getElementById('blockMasterSelect').innerHTML = options;
+    } else {
+      badge.innerText = `💈 МАЙСТЕР: ${appData.currentMasterName.toUpperCase()}`;
+    }
+
+    // Заповнюємо список годин для швидкого блокування
+    let timeOpts = '';
+    for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
+      const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      timeOpts += `<option value="${t}">${t}</option>`;
+    }
+    document.getElementById('blockTimeSelect').innerHTML = timeOpts;
+
+    renderDates('staffDatesList', false);
+  }
+
+  function renderStaffSchedule() {
+    const list = document.getElementById('staffScheduleList');
+    const selectedMaster = appData.role === 'admin'
+      ? document.getElementById('masterFilterSelect').value
+      : appData.currentMasterName;
+
+    const filtered = appData.bookings
+      .filter(b => b.date === state.staffDate && !b.isContinuation && (selectedMaster === 'ALL' || b.master === selectedMaster))
+      .sort((a, b) => a.time.localeCompare(b.time));
+
+    if (filtered.length === 0) {
+      list.innerHTML = '<div style="color:var(--hint); padding: 10px 0;">На цю дату записів немає.</div>';
+      return;
+    }
+
+    list.innerHTML = filtered.map(b => `
+      <div class="booking-card">
+        <div class="booking-top">
+          <span>⏰ ${b.time} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
+          <span>${b.price > 0 ? b.price + ' грн' : ''}</span>
+        </div>
+        <div class="booking-detail">✂️ <b>${b.services}</b></div>
+        <div class="booking-detail">👤 ${b.clientName} ${b.phone ? `(<a href="tel:${b.phone}">${b.phone}</a>)` : ''}</div>
+        <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати / Звільнити</button>
+      </div>
+    `).join('');
+  }
+
+  async function blockSlot() {
+    const masterName = appData.role === 'admin'
+      ? document.getElementById('blockMasterSelect').value
+      : appData.currentMasterName;
+    const time = document.getElementById('blockTimeSelect').value;
+
+    const payload = {
+      action: 'book',
+      isBlock: true,
+      masterName,
+      date: state.staffDate,
+      time,
+      servicesText: 'Перерва / Блок майстра',
+      totalPrice: 0,
+      totalSlots: 1,
+      clientName: 'Персонал',
+      phone: '',
+      chatId: ''
+    };
+
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+    const result = await res.json();
+    if (result.status === 'ok') {
+      tg.showAlert(`Час ${time} (${masterName}) закрито.`);
+      init();
+    } else {
+      tg.showAlert(result.message || 'Цей час вже зайнято');
+    }
+  }
+
+  async function cancelBooking(rowNum) {
+    tg.showConfirm('Точно скасувати цей запис?', async (ok) => {
+      if (!ok) return;
+      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
+      init();
+    });
+  }
+
+  init();
+</script>
+</body>
+</html>
