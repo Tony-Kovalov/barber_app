@@ -18,6 +18,66 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     body { margin: 0; padding: 14px 14px 90px; background: var(--bg); color: var(--text); }
     
+    /* Анімація завантаження (Варіант 1: Барбер-поул) */
+    #loader {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 78vh;
+      gap: 16px;
+      text-align: center;
+    }
+    .barber-pole-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .pole-cap {
+      width: 38px;
+      height: 12px;
+      background: linear-gradient(90deg, #9ca3af, #f3f4f6, #6b7280);
+      border: 2px solid var(--text);
+      border-radius: 8px 8px 2px 2px;
+    }
+    .pole-cap.bottom {
+      border-radius: 2px 2px 8px 8px;
+    }
+    .barber-pole {
+      width: 30px;
+      height: 82px;
+      border-left: 2.5px solid var(--text);
+      border-right: 2.5px solid var(--text);
+      background: repeating-linear-gradient(
+        -45deg,
+        #ef4444 0px,
+        #ef4444 10px,
+        #ffffff 10px,
+        #ffffff 20px,
+        #2563eb 20px,
+        #2563eb 30px,
+        #ffffff 30px,
+        #ffffff 40px
+      );
+      background-size: 56px 56px;
+      animation: spinPole 0.85s linear infinite;
+      box-shadow: inset 4px 0 6px rgba(255,255,255,0.45), inset -4px 0 6px rgba(0,0,0,0.2);
+    }
+    @keyframes spinPole {
+      0% { background-position: 0 0; }
+      100% { background-position: 0 56px; }
+    }
+    .loader-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .loader-sub {
+      font-size: 13px;
+      color: var(--hint);
+      margin-top: -10px;
+    }
+
     /* Верхні вкладки */
     .tabs { display: flex; gap: 8px; margin-bottom: 16px; background: var(--sec-bg); padding: 4px; border-radius: 12px; }
     .tab { flex: 1; text-align: center; padding: 10px; border-radius: 9px; font-weight: 600; font-size: 14px; cursor: pointer; }
@@ -58,12 +118,19 @@
 
     input, select { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(120,120,120,0.3); background: var(--sec-bg); color: var(--text); font-size: 15px; margin-bottom: 10px; }
     input.invalid { border-color: var(--danger); }
-    #loader { text-align: center; padding: 50px 20px; color: var(--hint); }
   </style>
 </head>
 <body>
 
-<div id="loader">Завантаження системи...</div>
+<div id="loader">
+  <div class="barber-pole-wrap">
+    <div class="pole-cap"></div>
+    <div class="barber-pole"></div>
+    <div class="pole-cap bottom"></div>
+  </div>
+  <div class="loader-title">Підтягуємо вільні вікна...</div>
+  <div class="loader-sub">Завантаження розкладу</div>
+</div>
 
 <!-- ІНТЕРФЕЙС КЛІЄНТА -->
 <div id="clientView" style="display:none;">
@@ -165,723 +232,4 @@
 
     if (digits.startsWith('0')) {
       digits = '38' + digits;
-    } else if (digits.startsWith('80')) {
-      digits = '3' + digits;
-    } else if (!digits.startsWith('380')) {
-      digits = '380' + digits;
-    }
-
-    digits = digits.slice(0, 12);
-
-    let formatted = '+38';
-    if (digits.length > 2) formatted += ' ' + digits.slice(2, 5);
-    if (digits.length > 5) formatted += ' ' + digits.slice(5, 8);
-    if (digits.length > 8) formatted += ' ' + digits.slice(8, 10);
-    if (digits.length > 10) formatted += ' ' + digits.slice(10, 12);
-
-    input.value = formatted;
-  }
-
-  function validateUaPhone(rawValue) {
-    const digits = String(rawValue || '').replace(/\D/g, '');
-    let normalized = digits;
-
-    if (normalized.startsWith('0') && normalized.length === 10) {
-      normalized = '38' + normalized;
-    } else if (normalized.startsWith('80') && normalized.length === 11) {
-      normalized = '3' + normalized;
-    }
-
-    const validOperatorRegex = /^380(39|50|63|66|67|68|73|75|77|91|92|93|94|95|96|97|98|99)\d{7}$/;
-    if (!validOperatorRegex.test(normalized)) {
-      return { valid: false, error: 'Введіть коректний український номер телефону (наприклад, +38 099 123 45 67).' };
-    }
-
-    const subscriberPart = normalized.slice(5);
-    if (/^(\d)\1{6}$/.test(subscriberPart)) {
-      return { valid: false, error: 'Введіть реальний номер телефону.' };
-    }
-
-    return { valid: true, clean: '+' + normalized };
-  }
-
-  // Точний поточний час і дата в Києві
-  function getKyivClock() {
-    if (appData && appData.serverTime && appData.serverTime.todayStr) {
-      const [dd, mm, yyyy] = String(appData.serverTime.todayStr).trim().split('.').map(Number);
-      return {
-        todayStr: `${String(dd).padStart(2, '0')}.${String(mm).padStart(2, '0')}.${yyyy}`,
-        nowMin: Number(appData.serverTime.nowMin),
-        year: yyyy,
-        month: mm - 1,
-        day: dd
-      };
-    }
-
-    const now = new Date();
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Europe/Kyiv',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).formatToParts(now);
-
-    const get = type => parts.find(p => p.type === type).value;
-    const dd = get('day');
-    const mm = get('month');
-    const yyyy = get('year');
-    const hh = Number(get('hour')) % 24;
-    const min = Number(get('minute'));
-
-    return {
-      todayStr: `${dd}.${mm}.${yyyy}`,
-      nowMin: hh * 60 + min,
-      year: Number(yyyy),
-      month: Number(mm) - 1,
-      day: Number(dd)
-    };
-  }
-
-  function getDatesList(includeToday) {
-    const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-    const result = [];
-    const clock = getKyivClock();
-    const daysCount = Number(appData?.config?.daysAhead) || 10;
-
-    const startOffset = includeToday ? 0 : 1;
-
-    for (let i = startOffset; i <= daysCount; i++) {
-      const d = new Date(clock.year, clock.month, clock.day + i);
-      const dd = String(d.getDate()).padStart(2, '0');
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      let label = `${dd}.${mm} (${days[d.getDay()]})`;
-      if (i === 0) label = `Сьогодні (${dd}.${mm})`;
-      if (i === 1) label = `Завтра (${dd}.${mm})`;
-
-      result.push({
-        fullDate: `${dd}.${mm}.${d.getFullYear()}`,
-        label
-      });
-    }
-    return result;
-  }
-
-  async function init() {
-    const res = await fetch(`${API_URL}?userId=${userId}`, { cache: 'no-store' });
-    appData = await res.json();
-    document.getElementById('loader').style.display = 'none';
-
-    if (appData.role === 'admin' || appData.role === 'master') {
-      setupStaffView();
-    } else {
-      setupClientView();
-    }
-  }
-
-  // ================= ЛОГІКА КЛІЄНТА =================
-  function setupClientView() {
-    document.getElementById('clientView').style.display = 'block';
-    state.master = appData.masters[0];
-    renderMasters();
-    renderServices();
-    renderDates('clientDatesList', true);
-    renderMyBookings();
-  }
-
-  function switchClientTab(tab) {
-    document.getElementById('tabBook').classList.toggle('active', tab === 'book');
-    document.getElementById('tabMy').classList.toggle('active', tab === 'my');
-    document.getElementById('clientBookSection').style.display = tab === 'book' ? 'block' : 'none';
-    document.getElementById('clientMySection').style.display = tab === 'my' ? 'block' : 'none';
-    if (tab === 'my') tg.MainButton.hide();
-    else updateMainButton();
-  }
-
-  function renderMasters() {
-    document.getElementById('mastersList').innerHTML = appData.masters.map(m => `
-      <div class="master-card ${state.master.id === m.id ? 'active' : ''}" onclick="selectMaster('${m.id}')">
-        <img src="${m.photo}" alt="${m.name}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2563eb&color=fff&size=200'">
-        <div class="master-name">${m.name}</div>
-        <div class="master-role">${m.role}</div>
-      </div>
-    `).join('');
-  }
-
-  function selectMaster(id) {
-    state.master = appData.masters.find(m => m.id === id);
-    state.time = null;
-    renderMasters();
-    renderTimes();
-    updateMainButton();
-  }
-
-  function renderServices() {
-    const step = Number(appData.config.slotStep);
-    document.getElementById('servicesList').innerHTML = appData.services.map(s => `
-      <div class="service-item ${state.selectedServices.has(s.id) ? 'active' : ''}" onclick="toggleService('${s.id}')">
-        <div>
-          <div class="srv-title">${s.name}</div>
-          <div class="srv-meta">${s.slots * step} хв</div>
-        </div>
-        <div class="srv-price">${s.price} грн</div>
-      </div>
-    `).join('');
-  }
-
-  function toggleService(id) {
-    if (state.selectedServices.has(id)) state.selectedServices.delete(id);
-    else state.selectedServices.add(id);
-    state.time = null;
-    renderServices();
-    renderTimes();
-    updateMainButton();
-  }
-
-  function renderDates(containerId, isClient) {
-    const dates = getDatesList(!isClient);
-    let html = '';
-
-    dates.forEach((item, i) => {
-      if (isClient && !state.date && i === 0) state.date = item.fullDate;
-      if (!isClient && !state.staffDate && i === 0) state.staffDate = item.fullDate;
-
-      const activeDate = isClient ? state.date : state.staffDate;
-      html += `<div class="date-chip ${activeDate === item.fullDate ? 'active' : ''}" onclick="selectDate('${item.fullDate}', ${isClient})">${item.label}</div>`;
-    });
-
-    document.getElementById(containerId).innerHTML = html;
-    if (isClient) renderTimes();
-    else renderStaffSchedule();
-  }
-
-  function selectDate(d, isClient) {
-    if (isClient) {
-      state.date = d;
-      state.time = null;
-      renderDates('clientDatesList', true);
-      updateMainButton();
-    } else {
-      state.staffDate = d;
-      renderDates('staffDatesList', false);
-      
-      const manDate = document.getElementById('manDateSelect');
-      if (manDate) {
-        manDate.value = d;
-        updateManualTimes();
-      }
-    }
-  }
-
-  // Час для клієнта: останній можливий початок запису — 17:00
-  function renderTimes() {
-    const grid = document.getElementById('timesGrid');
-    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
-    const slotsNeeded = selectedSrvs.reduce((acc, s) => acc + Number(s.slots), 0) || 1;
-
-    const busySet = new Set(
-      appData.bookings
-        .filter(b => b.date === state.date && b.master === state.master.name)
-        .map(b => b.time)
-    );
-
-    const start = Number(appData.config.workStart) * 60;
-    const step = Number(appData.config.slotStep);
-    const clientLastStart = 17 * 60; // 17:00 — останній слот для самостійного запису клієнта
-    const maxEnd = Math.max(Number(appData.config.workEnd) * 60, clientLastStart + slotsNeeded * step);
-    const allSlots = [];
-
-    for (let m = start; m < maxEnd; m += step) {
-      allSlots.push({
-        min: m,
-        str: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-      });
-    }
-
-    let html = '';
-    for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
-      // Відсікаємо все, що починається пізніше 17:00
-      if (allSlots[i].min > clientLastStart) break;
-
-      let free = true;
-      for (let j = 0; j < slotsNeeded; j++) {
-        if (busySet.has(allSlots[i + j].str)) { free = false; break; }
-      }
-      const t = allSlots[i].str;
-      if (free) {
-        html += `<div class="time-slot ${state.time === t ? 'active' : ''}" onclick="selectTime('${t}')">${t}</div>`;
-      } else {
-        html += `<div class="time-slot busy">${t}</div>`;
-      }
-    }
-    grid.innerHTML = html || '<div style="grid-column: 1/-1; color: var(--hint);">Немає вільних вікон</div>';
-  }
-
-  function selectTime(t) {
-    state.time = t;
-    renderTimes();
-    updateMainButton();
-  }
-
-  function renderMyBookings() {
-    const mine = appData.bookings.filter(b => b.isMine && !b.isContinuation);
-    const list = document.getElementById('myBookingsList');
-    if (mine.length === 0) {
-      list.innerHTML = '<div style="color:var(--hint);">У вас немає активних записів.</div>';
-      return;
-    }
-    list.innerHTML = mine.map(b => `
-      <div class="booking-card">
-        <div class="booking-top"><span>📅 ${b.date} о ${b.time}</span><span>${b.price} грн</span></div>
-        <div class="booking-detail">💈 Майстер: <b>${b.master}</b></div>
-        <div class="booking-detail">✂️ ${b.services}</div>
-        <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати запис</button>
-      </div>
-    `).join('');
-  }
-
-  function updateMainButton() {
-    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
-    if (selectedSrvs.length > 0 && state.time) {
-      const total = selectedSrvs.reduce((acc, s) => acc + Number(s.price), 0);
-      tg.MainButton.setText(`ЗАПИСАТИСЯ • ${total} ГРН`);
-      tg.MainButton.show();
-    } else {
-      tg.MainButton.hide();
-    }
-  }
-
-  tg.MainButton.onClick(async () => {
-    const nameInput = document.getElementById('clientName');
-    const phoneInput = document.getElementById('clientPhone');
-    const name = nameInput.value.trim();
-
-    if (name.length < 2) {
-      nameInput.classList.add('invalid');
-      tg.showAlert('Вкажіть ваше ім’я (мінімум 2 літери).');
-      return;
-    }
-    nameInput.classList.remove('invalid');
-
-    const phoneCheck = validateUaPhone(phoneInput.value);
-    if (!phoneCheck.valid) {
-      phoneInput.classList.add('invalid');
-      tg.showAlert(phoneCheck.error);
-      return;
-    }
-    phoneInput.classList.remove('invalid');
-
-    tg.MainButton.showProgress();
-    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
-    const payload = {
-      action: 'book',
-      masterName: state.master.name,
-      date: state.date,
-      time: state.time,
-      servicesText: selectedSrvs.map(s => s.name).join(' + '),
-      totalPrice: selectedSrvs.reduce((acc, s) => acc + Number(s.price), 0),
-      totalSlots: selectedSrvs.reduce((acc, s) => acc + Number(s.slots), 0),
-      clientName: name,
-      phone: phoneCheck.clean,
-      chatId: userId
-    };
-
-    try {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-
-      const rawText = await res.text();
-      let result;
-      try {
-        result = JSON.parse(rawText);
-      } catch (parseErr) {
-        tg.MainButton.hideProgress();
-        tg.showAlert('Помилка відповіді сервера: ' + rawText.slice(0, 120));
-        return;
-      }
-
-      tg.MainButton.hideProgress();
-      if (result.status === 'ok') {
-        tg.close();
-      } else {
-        tg.showAlert(result.message || 'Помилка запису');
-      }
-    } catch (err) {
-      tg.MainButton.hideProgress();
-      tg.showAlert('Помилка з’єднання: ' + err.message);
-    }
-  });
-
-  // ================= ЛОГІКА ПЕРСОНАЛУ (МАЙСТЕР / АДМІН) =================
-  function setupStaffView() {
-    document.getElementById('staffView').style.display = 'block';
-    const badge = document.getElementById('roleBadge');
-
-    if (appData.role === 'admin') {
-      badge.innerText = '👑 РЕЖИМ АДМІНІСТРАТОРА';
-      document.getElementById('adminMasterFilter').style.display = 'block';
-      document.getElementById('blockMasterSelect').style.display = 'block';
-
-      const options = appData.masters.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
-      document.getElementById('masterFilterSelect').innerHTML = `<option value="ALL">Всі майстри</option>` + options;
-      document.getElementById('blockMasterSelect').innerHTML = options;
-    } else {
-      badge.innerText = `💈 МАЙСТЕР: ${appData.currentMasterName.toUpperCase()}`;
-    }
-
-    initManualForm();
-    renderDates('staffDatesList', false);
-  }
-
-  function renderStaffSchedule() {
-    const list = document.getElementById('staffScheduleList');
-    const selectedMaster = appData.role === 'admin'
-      ? document.getElementById('masterFilterSelect').value
-      : appData.currentMasterName;
-
-    if (appData.role === 'admin' && selectedMaster !== 'ALL') {
-      document.getElementById('blockMasterSelect').value = selectedMaster;
-    }
-
-    const rawDay = appData.bookings
-      .filter(b => b.date === state.staffDate && !b.isContinuation && (selectedMaster === 'ALL' || b.master === selectedMaster))
-      .sort((a, b) => a.time.localeCompare(b.time));
-
-    const grouped = [];
-    const step = Number(appData.config.slotStep);
-
-    rawDay.forEach(b => {
-      const isBreak = b.clientName === 'Персонал';
-      const prev = grouped[grouped.length - 1];
-
-      if (isBreak && prev && prev.isBreak && prev.master === b.master && prev.nextExpectedTime === b.time) {
-        prev.rowNums.push(b.rowNum);
-        prev.slotsCount += 1;
-        prev.nextExpectedTime = addMinutes(b.time, step);
-      } else {
-        grouped.push({
-          ...b,
-          isBreak,
-          rowNums: [b.rowNum],
-          slotsCount: 1,
-          nextExpectedTime: addMinutes(b.time, step)
-        });
-      }
-    });
-
-    if (grouped.length === 0) {
-      list.innerHTML = '<div style="color:var(--hint); padding: 10px 0;">На цю дату записів немає.</div>';
-    } else {
-      list.innerHTML = grouped.map(b => {
-        if (b.isBreak) {
-          const duration = b.slotsCount * step;
-          const rowsJson = JSON.stringify(b.rowNums);
-          return `
-            <div class="booking-card" style="border-left-color: var(--hint);">
-              <div class="booking-top">
-                <span>🔒 ${b.time} – ${b.nextExpectedTime} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
-                <span style="color:var(--hint); font-size:13px;">${duration} хв</span>
-              </div>
-              <div class="booking-detail">Перерва / Час закрито</div>
-              <button class="btn-cancel" onclick='unblockGroup(${rowsJson})'>Звільнити час</button>
-            </div>
-          `;
-        }
-
-        return `
-          <div class="booking-card">
-            <div class="booking-top">
-              <span>⏰ ${b.time} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
-              <span>${b.price > 0 ? b.price + ' грн' : ''}</span>
-            </div>
-            <div class="booking-detail">✂️ <b>${b.services}</b></div>
-            <div class="booking-detail">👤 ${b.clientName} ${b.phone ? `(<a href="tel:${b.phone}">${b.phone}</a>)` : ''}</div>
-            <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати / Звільнити</button>
-          </div>
-        `;
-      }).join('');
-    }
-
-    renderStaffBlockGrid();
-  }
-
-  function addMinutes(timeStr, minsToAdd) {
-    const [h, m] = timeStr.split(':').map(Number);
-    const total = h * 60 + m + minsToAdd;
-    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-  }
-
-  // Сітка швидкого блокування для майстра: з 09:00 до 19:00
-  function renderStaffBlockGrid() {
-    const grid = document.getElementById('staffBlockGrid');
-    const targetMaster = appData.role === 'admin'
-      ? document.getElementById('blockMasterSelect').value
-      : appData.currentMasterName;
-
-    const dayBookings = appData.bookings.filter(b => b.date === state.staffDate && b.master === targetMaster);
-    const { todayStr, nowMin } = getKyivClock();
-    const isToday = (String(state.staffDate).trim() === todayStr);
-
-    const start = 9 * 60;  // 09:00 для майстра
-    const end = 19 * 60;   // до 19:00 для майстра
-    const step = Number(appData.config.slotStep);
-
-    let html = '';
-    for (let m = start; m < end; m += step) {
-      if (isToday && m < nowMin) continue;
-
-      const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      const booking = dayBookings.find(b => b.time === t);
-
-      if (booking) {
-        const isPersonalBlock = booking.clientName === 'Персонал';
-        const clickAction = isPersonalBlock
-          ? `unblockSlot(${booking.rowNum})`
-          : `tg.showAlert('Цей час зайнятий клієнтом: ${booking.clientName}')`;
-
-        html += `<div class="time-slot busy" style="pointer-events: auto; cursor: pointer;" onclick="${clickAction}">${t}</div>`;
-      } else {
-        html += `<div class="time-slot" onclick="blockSlot('${t}')">${t}</div>`;
-      }
-    }
-    grid.innerHTML = html || '<div style="grid-column: 1/-1; color: var(--hint);">На сьогодні робочий день завершено</div>';
-  }
-
-  async function blockSlot(time) {
-    const masterName = appData.role === 'admin'
-      ? document.getElementById('blockMasterSelect').value
-      : appData.currentMasterName;
-
-    const tempRowNum = Date.now(); 
-    appData.bookings.push({
-      rowNum: tempRowNum,
-      date: state.staffDate,
-      time: time,
-      master: masterName,
-      services: 'Перерва',
-      price: 0,
-      clientName: 'Персонал',
-      phone: '',
-      isContinuation: false
-    });
-    renderStaffSchedule();
-
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      body: JSON.stringify({
-        action: 'book',
-        isBlock: true,
-        masterName,
-        date: state.staffDate,
-        time,
-        servicesText: 'Перерва',
-        totalPrice: 0,
-        totalSlots: 1,
-        clientName: 'Персонал',
-        phone: '',
-        chatId: ''
-      })
-    });
-    const result = await res.json();
-    
-    if (result.status === 'ok' && result.rowNum) {
-      const item = appData.bookings.find(b => b.rowNum === tempRowNum);
-      if (item) item.rowNum = result.rowNum;
-    }
-  }
-
-  async function unblockSlot(rowNum) {
-    appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
-    renderStaffSchedule();
-    fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
-  }
-
-  async function unblockGroup(rowNums) {
-    appData.bookings = appData.bookings.filter(b => !rowNums.includes(b.rowNum));
-    renderStaffSchedule();
-    for (const rNum of rowNums) {
-      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum: rNum }) });
-    }
-  }
-
-  async function cancelBooking(rowNum) {
-    tg.showConfirm('Точно скасувати цей запис?', async (ok) => {
-      if (!ok) return;
-      appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
-      if (appData.role === 'client') renderMyBookings();
-      else renderStaffSchedule();
-
-      fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
-    });
-  }
-
-  // ================= ФОРМА РУЧНОГО ЗАПИСУ ПО ТЕЛЕФОНУ =================
-  function toggleManualForm() {
-    const form = document.getElementById('manualBookForm');
-    const isHidden = form.style.display === 'none';
-    form.style.display = isHidden ? 'block' : 'none';
-    document.getElementById('btnToggleManual').innerText = isHidden
-      ? '✖ Закрити форму запису'
-      : '➕ Записати клієнта по телефону';
-    if (isHidden) {
-      const dSelect = document.getElementById('manDateSelect');
-      if (state.staffDate) {
-        dSelect.value = state.staffDate;
-      }
-      updateManualTimes();
-    }
-  }
-
-  function initManualForm() {
-    const mSelect = document.getElementById('manMasterSelect');
-    if (appData.role === 'admin') {
-      mSelect.innerHTML = appData.masters.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
-      mSelect.onchange = updateManualTimes;
-    } else {
-      mSelect.innerHTML = `<option value="${appData.currentMasterName}">${appData.currentMasterName}</option>`;
-      mSelect.style.display = 'none';
-    }
-
-    const sSelect = document.getElementById('manServiceSelect');
-    sSelect.innerHTML = appData.services
-      .map(s => `<option value="${s.id}">${s.name} (${s.price} грн)</option>`)
-      .join('');
-    sSelect.onchange = updateManualTimes;
-
-    const dSelect = document.getElementById('manDateSelect');
-    dSelect.innerHTML = getDatesList(true)
-      .map(item => `<option value="${item.fullDate}">${item.label}</option>`)
-      .join('');
-    dSelect.onchange = updateManualTimes;
-    dSelect.oninput = updateManualTimes;
-    
-    updateManualTimes();
-  }
-
-  // Час для запису майстром/адміном: з 09:00 до 19:00
-  function updateManualTimes() {
-    const masterName = document.getElementById('manMasterSelect').value;
-    const dateStr = String(document.getElementById('manDateSelect').value).trim();
-    const srvId = document.getElementById('manServiceSelect').value;
-    const srv = appData.services.find(s => s.id === srvId);
-    const slotsNeeded = srv ? Number(srv.slots) : 1;
-
-    const busySet = new Set(
-      appData.bookings
-        .filter(b => String(b.date).trim() === dateStr && b.master === masterName)
-        .map(b => b.time)
-    );
-
-    const { todayStr, nowMin } = getKyivClock();
-    const isToday = (dateStr === todayStr);
-
-    const start = 9 * 60;  // 09:00 для майстра
-    const end = 19 * 60;   // до 19:00 для майстра
-    const step = Number(appData.config.slotStep);
-
-    const allSlots = [];
-    for (let m = start; m < end; m += step) {
-      allSlots.push({
-        min: Number(m),
-        str: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-      });
-    }
-
-    let tOpts = '';
-    for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
-      if (isToday && allSlots[i].min + 10 < nowMin) continue;
-
-      let free = true;
-      for (let j = 0; j < slotsNeeded; j++) {
-        if (busySet.has(allSlots[i + j].str)) { free = false; break; }
-      }
-      if (free) {
-        tOpts += `<option value="${allSlots[i].str}">${allSlots[i].str}</option>`;
-      }
-    }
-    document.getElementById('manTimeSelect').innerHTML = tOpts || '<option value="">Немає вікон</option>';
-  }
-
-  async function submitManualBooking() {
-    const masterName = document.getElementById('manMasterSelect').value;
-    const date = document.getElementById('manDateSelect').value;
-    const time = document.getElementById('manTimeSelect').value;
-    const srvId = document.getElementById('manServiceSelect').value;
-    const srv = appData.services.find(s => s.id === srvId);
-    const clientName = document.getElementById('manClientName').value.trim();
-    const rawPhone = document.getElementById('manClientPhone').value.trim();
-
-    if (!time) {
-      tg.showAlert('Немає вільного часу на цю дату.');
-      return;
-    }
-    if (!clientName) {
-      tg.showAlert('Введіть ім’я клієнта.');
-      return;
-    }
-
-    let phone = 'Запис по тел.';
-    if (rawPhone) {
-      const phoneCheck = validateUaPhone(rawPhone);
-      if (!phoneCheck.valid) {
-        tg.showAlert(phoneCheck.error);
-        return;
-      }
-      phone = phoneCheck.clean;
-    }
-
-    const step = Number(appData.config.slotStep);
-    const slotsCount = Number(srv.slots);
-    const [hh, mm] = time.split(':').map(Number);
-    const baseMin = hh * 60 + mm;
-
-    for (let j = 0; j < slotsCount; j++) {
-      const curMin = baseMin + j * step;
-      const slotTime = `${String(Math.floor(curMin / 60)).padStart(2, '0')}:${String(curMin % 60).padStart(2, '0')}`;
-      appData.bookings.push({
-        rowNum: Date.now() + j,
-        date,
-        time: slotTime,
-        master: masterName,
-        services: j === 0 ? srv.name : `${srv.name} (продовження)`,
-        price: srv.price,
-        clientName,
-        phone,
-        isContinuation: j > 0
-      });
-    }
-
-    document.getElementById('manClientName').value = '';
-    document.getElementById('manClientPhone').value = '';
-    toggleManualForm();
-    state.staffDate = date;
-    renderDates('staffDatesList', false);
-
-    await fetch(API_URL, {
-      method: 'POST',
-      body: JSON.stringify({
-        action: 'book',
-        isBlock: true,
-        masterName,
-        date,
-        time,
-        servicesText: srv.name,
-        totalPrice: srv.price,
-        totalSlots: slotsCount,
-        clientName,
-        phone,
-        chatId: ''
-      })
-    });
-  }
-
-  init();
-</script>
-</body>
-</html>
+    } else if (digits
