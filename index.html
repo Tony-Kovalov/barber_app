@@ -157,7 +157,9 @@
   function formatPhoneInput(input) {
     input.classList.remove('invalid');
     let digits = input.value.replace(/\D/g, '');
-    if (!digits) {
+    
+    // Якщо користувач витер усе або залишив лише "38" / "3" — очищаємо поле повністю
+    if (!digits || digits === '3' || digits === '38') {
       input.value = '';
       return;
     }
@@ -173,12 +175,12 @@
 
     digits = digits.slice(0, 12); // Максимум 12 цифр: 380 + 9 цифр
 
+    // Формат без дужок: +38 050 123 45 67 — нічого не застрягає при стиранні
     let formatted = '+38';
-    if (digits.length > 2) formatted += ' (' + digits.slice(2, 5);
-    if (digits.length >= 5) formatted += ') ';
-    if (digits.length > 5) formatted += digits.slice(5, 8);
-    if (digits.length > 8) formatted += '-' + digits.slice(8, 10);
-    if (digits.length > 10) formatted += '-' + digits.slice(10, 12);
+    if (digits.length > 2) formatted += ' ' + digits.slice(2, 5);
+    if (digits.length > 5) formatted += ' ' + digits.slice(5, 8);
+    if (digits.length > 8) formatted += ' ' + digits.slice(8, 10);
+    if (digits.length > 10) formatted += ' ' + digits.slice(10, 12);
 
     input.value = formatted;
   }
