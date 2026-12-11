@@ -27,6 +27,7 @@
       min-height: 78vh;
       gap: 16px;
       text-align: center;
+      transition: opacity 0.2s ease-out;
     }
     .barber-pole-wrap {
       display: flex;
@@ -259,6 +260,7 @@
   const userId = user.id ? String(user.id) : '';
 
   let appData = null;
+  let isUiInitialized = false;
   let state = {
     master: null,
     selectedServices: new Set(),
@@ -384,14 +386,20 @@
     return result;
   }
 
-  function applyAppData(isRefresh = false) {
+  function renderOrRefreshApp() {
     document.getElementById('loader').style.display = 'none';
     if (appData.role === 'admin' || appData.role === 'master') {
-      if (!isRefresh) setupStaffView();
-      else renderStaffSchedule();
+      if (!isUiInitialized) {
+        isUiInitialized = true;
+        setupStaffView();
+      } else {
+        renderStaffSchedule();
+      }
     } else {
-      if (!isRefresh) setupClientView();
-      else {
+      if (!isUiInitialized) {
+        isUiInitialized = true;
+        setupClientView();
+      } else {
         renderMasters();
         renderTimes();
         renderMyBookings();
@@ -403,12 +411,15 @@
     const cacheKey = `barber_cache_${userId || 'guest'}`;
     let hasCached = false;
 
+    // Мінімальна тривалість показу анімації барбер-поула (750 мс)
+    const minAnimDelay = new Promise(resolve => setTimeout(resolve, 750));
+
     try {
       const cachedRaw = localStorage.getItem(cacheKey);
       if (cachedRaw) {
         appData = JSON.parse(cachedRaw);
         hasCached = true;
-        applyAppData(false);
+        minAnimDelay.then(() => renderOrRefreshApp());
       }
     } catch (e) {}
 
@@ -418,7 +429,9 @@
 
       appData = freshData;
       localStorage.setItem(cacheKey, JSON.stringify(freshData));
-      applyAppData(hasCached);
+
+      await minAnimDelay;
+      renderOrRefreshApp();
     } catch (err) {
       if (!hasCached) {
         document.querySelector('.loader-title').innerText = '⚠️ Помилка завантаження';
