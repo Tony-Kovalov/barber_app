@@ -49,7 +49,7 @@
     .time-slot.active { background: var(--btn); color: var(--btn-text); }
     .time-slot.busy { text-decoration: line-through; opacity: 0.4; pointer-events: none; background: transparent; border: 1px dashed var(--hint); }
 
-    /* Картки записів (для клієнта, майстра та адміна) */
+    /* Картки записів */
     .booking-card { background: var(--sec-bg); border-radius: 14px; padding: 14px; margin-bottom: 10px; border-left: 4px solid var(--btn); }
     .booking-top { display: flex; justify-content: space-between; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
     .booking-detail { font-size: 13px; color: var(--hint); margin-bottom: 4px; }
@@ -108,7 +108,7 @@
     <select id="manMasterSelect"></select>
     <select id="manServiceSelect"></select>
     <div style="display:flex; gap:8px;">
-      <select id="manDateSelect" onchange="updateManualTimes()"></select>
+      <select id="manDateSelect" onchange="updateManualTimes()" oninput="updateManualTimes()"></select>
       <select id="manTimeSelect"></select>
     </div>
     <input type="text" id="manClientName" placeholder="Ім'я клієнта">
@@ -152,38 +152,47 @@
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
 
-  // Точний київський час (з сервера або локально в зоні Europe/Kyiv)
-  function getNowInfo() {
-    if (appData && appData.serverTime) {
-      return appData.serverTime;
+  // Точний київський час
+  function getKyivClock() {
+    if (appData && appData.serverTime && appData.serverTime.todayStr) {
+      return {
+        todayStr: String(appData.serverTime.todayStr).trim(),
+        nowMin: Number(appData.serverTime.nowMin)
+      };
     }
     const now = new Date();
-    const parts = new Intl.DateTimeFormat('uk-UA', {
-      timeZone: 'Europe/Kyiv',
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hour12: false
-    }).formatToParts(now);
-    const get = type => parts.find(p => p.type === type).value;
+    const kyivDate = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
+    const dd = String(kyivDate.getDate()).padStart(2, '0');
+    const mm = String(kyivDate.getMonth() + 1).padStart(2, '0');
+    const yyyy = kyivDate.getFullYear();
     return {
-      todayStr: `${get('day')}.${get('month')}.${get('year')}`,
-      nowMin: Number(get('hour')) * 60 + Number(get('minute'))
+      todayStr: `${dd}.${mm}.${yyyy}`,
+      nowMin: kyivDate.getHours() * 60 + kyivDate.getMinutes()
     };
   }
 
-  // Єдина функція генерації дат у часовому поясі Києва
-  function getUpcomingDates() {
+  // Генерація дат: includeToday = false (для запису — від ЗАВТРА на 10 днів), includeToday = true (для перегляду розкладу майстром)
+  function getDatesList(includeToday) {
     const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     const result = [];
     const now = new Date();
     const kyivNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
+    const daysCount = Number(appData?.config?.daysAhead) || 10;
 
-    for (let i = 0; i < appData.config.daysAhead; i++) {
+    const startOffset = includeToday ? 0 : 1;
+    const endOffset = includeToday ? daysCount : daysCount;
+
+    for (let i = startOffset; i <= endOffset; i++) {
       const d = new Date(kyivNow.getFullYear(), kyivNow.getMonth(), kyivNow.getDate() + i);
       const dd = String(d.getDate()).padStart(2, '0');
       const mm = String(d.getMonth() + 1).padStart(2, '0');
+      let label = `${dd}.${mm} (${days[d.getDay()]})`;
+      if (i === 0) label = `Сьогодні (${dd}.${mm})`;
+      if (i === 1) label = `Завтра (${dd}.${mm})`;
+
       result.push({
         fullDate: `${dd}.${mm}.${d.getFullYear()}`,
-        label: `${dd}.${mm} (${days[d.getDay()]})`
+        label
       });
     }
     return result;
@@ -261,7 +270,8 @@
   }
 
   function renderDates(containerId, isClient) {
-    const dates = getUpcomingDates();
+    // Клієнту показуємо дати від ЗАВТРА (false), персоналу в розкладі — з СЬОГОДНІ (true)
+    const dates = getDatesList(!isClient);
     let html = '';
 
     dates.forEach((item, i) => {
@@ -287,9 +297,8 @@
       state.staffDate = d;
       renderDates('staffDatesList', false);
       
-      // Синхронізуємо дату та перераховуємо години у формі ручного запису
       const manDate = document.getElementById('manDateSelect');
-      if (manDate) {
+      if (manDate && Array.from(manDate.options).some(o => o.value === d)) {
         manDate.value = d;
         updateManualTimes();
       }
@@ -307,8 +316,6 @@
         .map(b => b.time)
     );
 
-    const { todayStr, nowMin } = getNowInfo();
-
     const start = appData.config.workStart * 60;
     const end = appData.config.workEnd * 60;
     const step = appData.config.slotStep;
@@ -323,9 +330,6 @@
 
     let html = '';
     for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
-      // Відсікаємо минулий час на сьогодні
-      if (state.date === todayStr && allSlots[i].min <= nowMin + 15) continue;
-
       let free = true;
       for (let j = 0; j < slotsNeeded; j++) {
         if (busySet.has(allSlots[i + j].str)) { free = false; break; }
@@ -440,7 +444,6 @@
       .filter(b => b.date === state.staffDate && !b.isContinuation && (selectedMaster === 'ALL' || b.master === selectedMaster))
       .sort((a, b) => a.time.localeCompare(b.time));
 
-    // Склеюємо сусідні перерви одного майстра в один спільний блок
     const grouped = [];
     const step = appData.config.slotStep;
 
@@ -505,7 +508,6 @@
     return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
   }
 
-  // Малюємо сітку слотів для миттєвого закриття в 1 клік
   function renderStaffBlockGrid() {
     const grid = document.getElementById('staffBlockGrid');
     const targetMaster = appData.role === 'admin'
@@ -513,12 +515,12 @@
       : appData.currentMasterName;
 
     const dayBookings = appData.bookings.filter(b => b.date === state.staffDate && b.master === targetMaster);
-    const { todayStr, nowMin } = getNowInfo();
+    const { todayStr, nowMin } = getKyivClock();
+    const isToday = (String(state.staffDate).trim() === todayStr);
 
     let html = '';
     for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
-      // Відсікаємо години, які вже минули сьогодні
-      if (state.staffDate === todayStr && m <= nowMin) continue;
+      if (isToday && m <= nowMin) continue;
 
       const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
       const booking = dayBookings.find(b => b.time === t);
@@ -537,7 +539,6 @@
     grid.innerHTML = html || '<div style="grid-column: 1/-1; color: var(--hint);">На сьогодні робочий день завершено</div>';
   }
 
-  // Миттєве закриття слоту
   async function blockSlot(time) {
     const masterName = appData.role === 'admin'
       ? document.getElementById('blockMasterSelect').value
@@ -581,14 +582,12 @@
     }
   }
 
-  // Миттєве розблокування одного слоту
   async function unblockSlot(rowNum) {
     appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
     renderStaffSchedule();
     fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
   }
 
-  // Миттєве розблокування склеєної перерви
   async function unblockGroup(rowNums) {
     appData.bookings = appData.bookings.filter(b => !rowNums.includes(b.rowNum));
     renderStaffSchedule();
@@ -597,7 +596,6 @@
     }
   }
 
-  // Миттєве скасування запису
   async function cancelBooking(rowNum) {
     tg.showConfirm('Точно скасувати цей запис?', async (ok) => {
       if (!ok) return;
@@ -618,8 +616,9 @@
       ? '✖ Закрити форму запису'
       : '➕ Записати клієнта по телефону';
     if (isHidden) {
-      if (state.staffDate) {
-        document.getElementById('manDateSelect').value = state.staffDate;
+      const dSelect = document.getElementById('manDateSelect');
+      if (state.staffDate && Array.from(dSelect.options).some(o => o.value === state.staffDate)) {
+        dSelect.value = state.staffDate;
       }
       updateManualTimes();
     }
@@ -635,51 +634,49 @@
       mSelect.style.display = 'none';
     }
 
-    document.getElementById('manServiceSelect').innerHTML = appData.services
+    const sSelect = document.getElementById('manServiceSelect');
+    sSelect.innerHTML = appData.services
       .map(s => `<option value="${s.id}">${s.name} (${s.price} грн)</option>`)
       .join('');
-    document.getElementById('manServiceSelect').onchange = updateManualTimes;
+    sSelect.onchange = updateManualTimes;
 
+    // У записі по телефону показуємо дати від ЗАВТРА на 10 днів вперед (includeToday = false)
     const dSelect = document.getElementById('manDateSelect');
-    dSelect.innerHTML = getUpcomingDates()
+    dSelect.innerHTML = getDatesList(false)
       .map(item => `<option value="${item.fullDate}">${item.label}</option>`)
       .join('');
+    dSelect.onchange = updateManualTimes;
+    dSelect.oninput = updateManualTimes;
+    
+    updateManualTimes();
   }
 
   function updateManualTimes() {
     const masterName = document.getElementById('manMasterSelect').value;
-    const dateStr = document.getElementById('manDateSelect').value;
+    const dateStr = String(document.getElementById('manDateSelect').value).trim();
     const srvId = document.getElementById('manServiceSelect').value;
     const srv = appData.services.find(s => s.id === srvId);
     const slotsNeeded = srv ? srv.slots : 1;
 
     const busySet = new Set(
       appData.bookings
-        .filter(b => b.date === dateStr && b.master === masterName)
+        .filter(b => String(b.date).trim() === dateStr && b.master === masterName)
         .map(b => b.time)
     );
 
-    const { todayStr, nowMin } = getNowInfo();
-
     const allSlots = [];
     for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
-      allSlots.push({
-        min: m,
-        str: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-      });
+      allSlots.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
     }
 
     let tOpts = '';
     for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
-      // Не даємо записати клієнта на час, який вже минув
-      if (dateStr === todayStr && allSlots[i].min <= nowMin) continue;
-
       let free = true;
       for (let j = 0; j < slotsNeeded; j++) {
-        if (busySet.has(allSlots[i + j].str)) { free = false; break; }
+        if (busySet.has(allSlots[i + j])) { free = false; break; }
       }
       if (free) {
-        tOpts += `<option value="${allSlots[i].str}">${allSlots[i].str}</option>`;
+        tOpts += `<option value="${allSlots[i]}">${allSlots[i]}</option>`;
       }
     }
     document.getElementById('manTimeSelect').innerHTML = tOpts || '<option value="">Немає вікон</option>';
