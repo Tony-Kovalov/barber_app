@@ -378,32 +378,78 @@
       ? document.getElementById('masterFilterSelect').value
       : appData.currentMasterName;
 
-    // Якщо адмін вибрав конкретного майстра у верхньому фільтрі — синхронізуємо і нижній блок
     if (appData.role === 'admin' && selectedMaster !== 'ALL') {
       document.getElementById('blockMasterSelect').value = selectedMaster;
     }
 
-    const filtered = appData.bookings
+    const rawDay = appData.bookings
       .filter(b => b.date === state.staffDate && !b.isContinuation && (selectedMaster === 'ALL' || b.master === selectedMaster))
       .sort((a, b) => a.time.localeCompare(b.time));
 
-    if (filtered.length === 0) {
+    // Склеюємо сусідні перерви одного майстра в один спільний блок
+    const grouped = [];
+    const step = appData.config.slotStep;
+
+    rawDay.forEach(b => {
+      const isBreak = b.clientName === 'Персонал';
+      const prev = grouped[grouped.length - 1];
+
+      if (isBreak && prev && prev.isBreak && prev.master === b.master && prev.nextExpectedTime === b.time) {
+        prev.rowNums.push(b.rowNum);
+        prev.slotsCount += 1;
+        prev.nextExpectedTime = addMinutes(b.time, step);
+      } else {
+        grouped.push({
+          ...b,
+          isBreak,
+          rowNums: [b.rowNum],
+          slotsCount: 1,
+          nextExpectedTime: addMinutes(b.time, step)
+        });
+      }
+    });
+
+    if (grouped.length === 0) {
       list.innerHTML = '<div style="color:var(--hint); padding: 10px 0;">На цю дату записів немає.</div>';
     } else {
-      list.innerHTML = filtered.map(b => `
-        <div class="booking-card">
-          <div class="booking-top">
-            <span>⏰ ${b.time} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
-            <span>${b.price > 0 ? b.price + ' грн' : ''}</span>
+      list.innerHTML = grouped.map(b => {
+        if (b.isBreak) {
+          const duration = b.slotsCount * step;
+          const rowsJson = JSON.stringify(b.rowNums);
+          return `
+            <div class="booking-card" style="border-left-color: var(--hint);">
+              <div class="booking-top">
+                <span>🔒 ${b.time} – ${b.nextExpectedTime} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
+                <span style="color:var(--hint); font-size:13px;">${duration} хв</span>
+              </div>
+              <div class="booking-detail">Перерва / Час закрито</div>
+              <button class="btn-cancel" onclick='unblockGroup(${rowsJson})'>Звільнити час</button>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="booking-card">
+            <div class="booking-top">
+              <span>⏰ ${b.time} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
+              <span>${b.price > 0 ? b.price + ' грн' : ''}</span>
+            </div>
+            <div class="booking-detail">✂️ <b>${b.services}</b></div>
+            <div class="booking-detail">👤 ${b.clientName} ${b.phone ? `(<a href="tel:${b.phone}">${b.phone}</a>)` : ''}</div>
+            <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати / Звільнити</button>
           </div>
-          <div class="booking-detail">✂️ <b>${b.services}</b></div>
-          <div class="booking-detail">👤 ${b.clientName} ${b.phone ? `(<a href="tel:${b.phone}">${b.phone}</a>)` : ''}</div>
-          <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати / Звільнити</button>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     renderStaffBlockGrid();
+  }
+
+  // Допоміжна функція для додавання хвилин до часу 'HH:MM'
+  function addMinutes(timeStr, minsToAdd) {
+    const [h, m] = timeStr.split(':').map(Number);
+    const total = h * 60 + m + minsToAdd;
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
   }
 
   // Малюємо сітку слотів для миттєвого закриття в 1 клік
@@ -437,46 +483,78 @@
   }
 
   // Закрити один слот (30 хв)
+ // Миттєве закриття слоту
   async function blockSlot(time) {
     const masterName = appData.role === 'admin'
       ? document.getElementById('blockMasterSelect').value
       : appData.currentMasterName;
 
-    const payload = {
-      action: 'book',
-      isBlock: true,
-      masterName,
+    // 1. Одразу малюємо зміни на екрані (0 мс затримки)
+    const tempRowNum = Date.now(); 
+    appData.bookings.push({
+      rowNum: tempRowNum,
       date: state.staffDate,
-      time,
-      servicesText: 'Перерва',
-      totalPrice: 0,
-      totalSlots: 1,
+      time: time,
+      master: masterName,
+      services: 'Перерва',
+      price: 0,
       clientName: 'Персонал',
       phone: '',
-      chatId: ''
-    };
+      isContinuation: false
+    });
+    renderStaffSchedule();
 
-    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+    // 2. У фоні відправляємо в Google Таблицю
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'book',
+        isBlock: true,
+        masterName,
+        date: state.staffDate,
+        time,
+        servicesText: 'Перерва',
+        totalPrice: 0,
+        totalSlots: 1,
+        clientName: 'Персонал',
+        phone: '',
+        chatId: ''
+      })
+    });
     const result = await res.json();
-    if (result.status === 'ok') {
-      init();
-    } else {
-      tg.showAlert(result.message || 'Помилка блокування');
+    
+    // Оновлюємо реальний номер рядка з таблиці, щоб його можна було потім видалити без перезавантаження
+    if (result.status === 'ok' && result.rowNum) {
+      const item = appData.bookings.find(b => b.rowNum === tempRowNum);
+      if (item) item.rowNum = result.rowNum;
     }
   }
 
-  // Повторний клік по закритому слоту — відкриває його назад
+  // Миттєве розблокування одного слоту
   async function unblockSlot(rowNum) {
-    await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
-    init();
+    appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
+    renderStaffSchedule();
+    fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
   }
 
- 
+  // Миттєве розблокування склеєної перерви (кількох слотів одразу)
+  async function unblockGroup(rowNums) {
+    appData.bookings = appData.bookings.filter(b => !rowNums.includes(b.rowNum));
+    renderStaffSchedule();
+    for (const rNum of rowNums) {
+      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum: rNum }) });
+    }
+  }
+
+  // Миттєве скасування запису
   async function cancelBooking(rowNum) {
     tg.showConfirm('Точно скасувати цей запис?', async (ok) => {
       if (!ok) return;
-      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
-      init();
+      appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
+      if (appData.role === 'client') renderMyBookings();
+      else renderStaffSchedule();
+
+      fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
     });
   }
 
