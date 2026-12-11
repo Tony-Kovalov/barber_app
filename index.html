@@ -112,17 +112,10 @@
   <h2>Розклад записів</h2>
   <div id="staffScheduleList"></div>
 
-  <h2>Швидке блокування часу</h2>
+  <h2>Швидке блокування часу (натисніть на слот)</h2>
   <select id="blockMasterSelect" style="display:none;" onchange="renderStaffSchedule()"></select>
-  
-  <div class="tabs" style="margin-bottom: 10px;">
-    <div class="tab active" id="dur1" onclick="setBlockDur(1)">30 хв</div>
-    <div class="tab" id="dur2" onclick="setBlockDur(2)">1 год</div>
-    <div class="tab" id="dur4" onclick="setBlockDur(4)">2 год</div>
-    <div class="tab" onclick="blockWholeDay()" style="color: var(--danger);">Весь день</div>
-  </div>
-
   <div class="times-grid" id="staffBlockGrid"></div>
+
 </div>
 
 <script>
@@ -379,13 +372,6 @@
     renderDates('staffDatesList', false);
   }
 
-  function setBlockDur(slots) {
-    state.blockSlotsCount = slots;
-    [1, 2, 4].forEach(n => {
-      document.getElementById(`dur${n}`).classList.toggle('active', n === slots);
-    });
-  }
-
   function renderStaffSchedule() {
     const list = document.getElementById('staffScheduleList');
     const selectedMaster = appData.role === 'admin'
@@ -421,31 +407,37 @@
   }
 
   // Малюємо сітку слотів для миттєвого закриття в 1 клік
+  // Сітка годин для швидкого перекреслення / розблокування в 1 клік
   function renderStaffBlockGrid() {
     const grid = document.getElementById('staffBlockGrid');
     const targetMaster = appData.role === 'admin'
       ? document.getElementById('blockMasterSelect').value
       : appData.currentMasterName;
 
-    const busySet = new Set(
-      appData.bookings
-        .filter(b => b.date === state.staffDate && b.master === targetMaster)
-        .map(b => b.time)
-    );
+    const dayBookings = appData.bookings.filter(b => b.date === state.staffDate && b.master === targetMaster);
 
     let html = '';
     for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
       const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      if (busySet.has(t)) {
-        html += `<div class="time-slot busy">${t}</div>`;
+      const booking = dayBookings.find(b => b.time === t);
+
+      if (booking) {
+        // Якщо це технічна перерва персоналу — дозволяємо розблокувати по кліку
+        const isPersonalBlock = booking.clientName === 'Персонал';
+        const clickAction = isPersonalBlock
+          ? `unblockSlot(${booking.rowNum})`
+          : `tg.showAlert('Цей час зайнятий клієнтом: ${booking.clientName}')`;
+
+        html += `<div class="time-slot busy" style="pointer-events: auto; cursor: pointer;" onclick="${clickAction}">${t}</div>`;
       } else {
-        html += `<div class="time-slot" onclick="blockSlot('${t}', ${state.blockSlotsCount})">${t}</div>`;
+        html += `<div class="time-slot" onclick="blockSlot('${t}')">${t}</div>`;
       }
     }
     grid.innerHTML = html;
   }
 
-  async function blockSlot(time, slotsCount) {
+  // Закрити один слот (30 хв)
+  async function blockSlot(time) {
     const masterName = appData.role === 'admin'
       ? document.getElementById('blockMasterSelect').value
       : appData.currentMasterName;
@@ -456,9 +448,9 @@
       masterName,
       date: state.staffDate,
       time,
-      servicesText: slotsCount > 1 ? `Перерва (${slotsCount * appData.config.slotStep} хв)` : 'Перерва',
+      servicesText: 'Перерва',
       totalPrice: 0,
-      totalSlots: slotsCount,
+      totalSlots: 1,
       clientName: 'Персонал',
       phone: '',
       chatId: ''
@@ -469,23 +461,17 @@
     if (result.status === 'ok') {
       init();
     } else {
-      tg.showAlert(result.message || 'Частина цього часу вже зайнята клієнтом');
+      tg.showAlert(result.message || 'Помилка блокування');
     }
   }
 
-  async function blockWholeDay() {
-    const masterName = appData.role === 'admin'
-      ? document.getElementById('blockMasterSelect').value
-      : appData.currentMasterName;
-
-    tg.showConfirm(`Закрити весь день (${state.staffDate}) для майстра ${masterName}?`, async (ok) => {
-      if (!ok) return;
-      const startTime = `${String(appData.config.workStart).padStart(2, '0')}:00`;
-      const totalDaySlots = Math.floor(((appData.config.workEnd - appData.config.workStart) * 60) / appData.config.slotStep);
-      await blockSlot(startTime, totalDaySlots);
-    });
+  // Повторний клік по закритому слоту — відкриває його назад
+  async function unblockSlot(rowNum) {
+    await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
+    init();
   }
 
+ 
   async function cancelBooking(rowNum) {
     tg.showConfirm('Точно скасувати цей запис?', async (ok) => {
       if (!ok) return;
