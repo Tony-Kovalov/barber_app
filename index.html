@@ -87,7 +87,7 @@
 
     <h2>5. Контакти</h2>
     <input type="text" id="clientName" placeholder="Ваше ім'я">
-    <input type="tel" id="clientPhone" placeholder="+38 (0__) ___-__-__" oninput="formatPhoneInput(this)">
+    <input type="tel" id="clientPhone" placeholder="+38 0__ ___ __ __" oninput="formatPhoneInput(this)">
   </div>
 
   <div id="clientMySection" style="display:none;">
@@ -113,7 +113,7 @@
       <select id="manTimeSelect"></select>
     </div>
     <input type="text" id="manClientName" placeholder="Ім'я клієнта">
-    <input type="tel" id="manClientPhone" placeholder="+38 (0__) ___-__-__ (необов'язково)" oninput="formatPhoneInput(this)">
+    <input type="tel" id="manClientPhone" placeholder="+38 0__ ___ __ __ (необов'язково)" oninput="formatPhoneInput(this)">
     <button class="btn-block" onclick="submitManualBooking()">✅ Підтвердити запис</button>
   </div>
 
@@ -158,13 +158,11 @@
     input.classList.remove('invalid');
     let digits = input.value.replace(/\D/g, '');
     
-    // Якщо користувач витер усе або залишив лише "38" / "3" — очищаємо поле повністю
     if (!digits || digits === '3' || digits === '38') {
       input.value = '';
       return;
     }
 
-    // Нормалізуємо початок до 380...
     if (digits.startsWith('0')) {
       digits = '38' + digits;
     } else if (digits.startsWith('80')) {
@@ -173,9 +171,8 @@
       digits = '380' + digits;
     }
 
-    digits = digits.slice(0, 12); // Максимум 12 цифр: 380 + 9 цифр
+    digits = digits.slice(0, 12);
 
-    // Формат без дужок: +38 050 123 45 67 — нічого не застрягає при стиранні
     let formatted = '+38';
     if (digits.length > 2) formatted += ' ' + digits.slice(2, 5);
     if (digits.length > 5) formatted += ' ' + digits.slice(5, 8);
@@ -195,13 +192,11 @@
       normalized = '3' + normalized;
     }
 
-    // Має бути 12 цифр: 380 + код українського оператора + 7 цифр
     const validOperatorRegex = /^380(39|50|63|66|67|68|73|75|77|91|92|93|94|95|96|97|98|99)\d{7}$/;
     if (!validOperatorRegex.test(normalized)) {
-      return { valid: false, error: 'Введіть коректний український номер телефону (наприклад, +38 099 123-45-67).' };
+      return { valid: false, error: 'Введіть коректний український номер телефону (наприклад, +38 099 123 45 67).' };
     }
 
-    // Захист від номерів з одних і тих самих цифр (наприклад, 099 999-99-99 або 050 000-00-00)
     const subscriberPart = normalized.slice(5);
     if (/^(\d)\1{6}$/.test(subscriberPart)) {
       return { valid: false, error: 'Введіть реальний номер телефону.' };
@@ -380,6 +375,7 @@
     }
   }
 
+  // Час для клієнта: останній можливий початок запису — 17:00
   function renderTimes() {
     const grid = document.getElementById('timesGrid');
     const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
@@ -392,11 +388,12 @@
     );
 
     const start = Number(appData.config.workStart) * 60;
-    const end = Number(appData.config.workEnd) * 60;
     const step = Number(appData.config.slotStep);
+    const clientLastStart = 17 * 60; // 17:00 — останній слот для самостійного запису клієнта
+    const maxEnd = Math.max(Number(appData.config.workEnd) * 60, clientLastStart + slotsNeeded * step);
     const allSlots = [];
 
-    for (let m = start; m < end; m += step) {
+    for (let m = start; m < maxEnd; m += step) {
       allSlots.push({
         min: m,
         str: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
@@ -405,6 +402,9 @@
 
     let html = '';
     for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
+      // Відсікаємо все, що починається пізніше 17:00
+      if (allSlots[i].min > clientLastStart) break;
+
       let free = true;
       for (let j = 0; j < slotsNeeded; j++) {
         if (busySet.has(allSlots[i + j].str)) { free = false; break; }
@@ -617,6 +617,7 @@
     return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
   }
 
+  // Сітка швидкого блокування для майстра: з 09:00 до 19:00
   function renderStaffBlockGrid() {
     const grid = document.getElementById('staffBlockGrid');
     const targetMaster = appData.role === 'admin'
@@ -627,8 +628,8 @@
     const { todayStr, nowMin } = getKyivClock();
     const isToday = (String(state.staffDate).trim() === todayStr);
 
-    const start = Number(appData.config.workStart) * 60;
-    const end = Number(appData.config.workEnd) * 60;
+    const start = 9 * 60;  // 09:00 для майстра
+    const end = 19 * 60;   // до 19:00 для майстра
     const step = Number(appData.config.slotStep);
 
     let html = '';
@@ -763,6 +764,7 @@
     updateManualTimes();
   }
 
+  // Час для запису майстром/адміном: з 09:00 до 19:00
   function updateManualTimes() {
     const masterName = document.getElementById('manMasterSelect').value;
     const dateStr = String(document.getElementById('manDateSelect').value).trim();
@@ -779,8 +781,8 @@
     const { todayStr, nowMin } = getKyivClock();
     const isToday = (dateStr === todayStr);
 
-    const start = Number(appData.config.workStart) * 60;
-    const end = Number(appData.config.workEnd) * 60;
+    const start = 9 * 60;  // 09:00 для майстра
+    const end = 19 * 60;   // до 19:00 для майстра
     const step = Number(appData.config.slotStep);
 
     const allSlots = [];
