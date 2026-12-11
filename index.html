@@ -170,6 +170,25 @@
     };
   }
 
+  // Єдина функція генерації дат у часовому поясі Києва
+  function getUpcomingDates() {
+    const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+    const result = [];
+    const now = new Date();
+    const kyivNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
+
+    for (let i = 0; i < appData.config.daysAhead; i++) {
+      const d = new Date(kyivNow.getFullYear(), kyivNow.getMonth(), kyivNow.getDate() + i);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      result.push({
+        fullDate: `${dd}.${mm}.${d.getFullYear()}`,
+        label: `${dd}.${mm} (${days[d.getDay()]})`
+      });
+    }
+    return result;
+  }
+
   async function init() {
     const res = await fetch(`${API_URL}?userId=${userId}`, { cache: 'no-store' });
     appData = await res.json();
@@ -242,22 +261,17 @@
   }
 
   function renderDates(containerId, isClient) {
-    const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-    const now = new Date();
+    const dates = getUpcomingDates();
     let html = '';
 
-    for (let i = 0; i < appData.config.daysAhead; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-      const dd = String(d.getDate()).padStart(2, '0');
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const fullDate = `${dd}.${mm}.${d.getFullYear()}`;
-      
-      if (isClient && !state.date && i === 0) state.date = fullDate;
-      if (!isClient && !state.staffDate && i === 0) state.staffDate = fullDate;
+    dates.forEach((item, i) => {
+      if (isClient && !state.date && i === 0) state.date = item.fullDate;
+      if (!isClient && !state.staffDate && i === 0) state.staffDate = item.fullDate;
 
       const activeDate = isClient ? state.date : state.staffDate;
-      html += `<div class="date-chip ${activeDate === fullDate ? 'active' : ''}" onclick="selectDate('${fullDate}', ${isClient})">${dd}.${mm} (${days[d.getDay()]})</div>`;
-    }
+      html += `<div class="date-chip ${activeDate === item.fullDate ? 'active' : ''}" onclick="selectDate('${item.fullDate}', ${isClient})">${item.label}</div>`;
+    });
+
     document.getElementById(containerId).innerHTML = html;
     if (isClient) renderTimes();
     else renderStaffSchedule();
@@ -408,8 +422,8 @@
       badge.innerText = `💈 МАЙСТЕР: ${appData.currentMasterName.toUpperCase()}`;
     }
 
-    renderDates('staffDatesList', false);
     initManualForm();
+    renderDates('staffDatesList', false);
   }
 
   function renderStaffSchedule() {
@@ -627,17 +641,9 @@
     document.getElementById('manServiceSelect').onchange = updateManualTimes;
 
     const dSelect = document.getElementById('manDateSelect');
-    const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-    const now = new Date();
-    let dOpts = '';
-    for (let i = 0; i < appData.config.daysAhead; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-      const dd = String(d.getDate()).padStart(2, '0');
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const fullDate = `${dd}.${mm}.${d.getFullYear()}`;
-      dOpts += `<option value="${fullDate}">${dd}.${mm} (${days[d.getDay()]})</option>`;
-    }
-    dSelect.innerHTML = dOpts;
+    dSelect.innerHTML = getUpcomingDates()
+      .map(item => `<option value="${item.fullDate}">${item.label}</option>`)
+      .join('');
   }
 
   function updateManualTimes() {
