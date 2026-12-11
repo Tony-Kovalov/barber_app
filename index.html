@@ -18,7 +18,7 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     body { margin: 0; padding: 14px 14px 90px; background: var(--bg); color: var(--text); }
     
-    /* Анімація завантаження (Варіант 1: Барбер-поул) */
+    /* Анімація завантаження (Барбер-поул) */
     #loader {
       display: flex;
       flex-direction: column;
@@ -76,6 +76,8 @@
       font-size: 13px;
       color: var(--hint);
       margin-top: -10px;
+      max-width: 280px;
+      word-break: break-word;
     }
 
     /* Верхні вкладки */
@@ -91,7 +93,8 @@
     .masters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
     .master-card { background: var(--sec-bg); border-radius: 16px; padding: 0 0 12px 0; overflow: hidden; text-align: center; border: 2px solid transparent; cursor: pointer; }
     .master-card.active { border-color: var(--btn); }
-    .master-card img { width: 100%; height: 140px; object-fit: cover; object-position: center top; display: block; margin-bottom: 10px; }
+    .master-photo-wrap { width: 100%; height: 140px; overflow: hidden; margin-bottom: 10px; background: rgba(120,120,120,0.12); }
+    .master-photo-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; display: block; transition: transform 0.08s ease-out; }
     .master-name { font-weight: 700; font-size: 15px; padding: 0 8px; }
     .master-role { font-size: 12px; color: var(--hint); padding: 2px 8px 0; }
 
@@ -116,8 +119,13 @@
     .btn-cancel { margin-top: 8px; padding: 8px 12px; border: none; border-radius: 8px; background: rgba(239, 68, 68, 0.15); color: var(--danger); font-weight: 600; font-size: 13px; cursor: pointer; }
     .btn-block { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--btn); color: var(--btn-text); font-weight: 600; font-size: 14px; margin-top: 10px; cursor: pointer; }
 
-    input, select { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(120,120,120,0.3); background: var(--sec-bg); color: var(--text); font-size: 15px; margin-bottom: 10px; }
+    input[type="text"], input[type="tel"], select { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(120,120,120,0.3); background: var(--sec-bg); color: var(--text); font-size: 15px; margin-bottom: 10px; }
     input.invalid { border-color: var(--danger); }
+
+    /* Повзунки редактора фото */
+    .slider-row { margin-bottom: 10px; }
+    .slider-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--hint); margin-bottom: 4px; font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--btn); cursor: pointer; }
   </style>
 </head>
 <body>
@@ -167,11 +175,11 @@
 <div id="staffView" style="display:none;">
   <div class="badge" id="roleBadge"></div>
   
-  <button class="btn-block" id="btnToggleManual" onclick="toggleManualForm()" style="margin-top:0; margin-bottom:14px;">
+  <button class="btn-block" id="btnToggleManual" onclick="toggleManualForm()" style="margin-top:0; margin-bottom:10px;">
     ➕ Записати клієнта по телефону
   </button>
 
-  <div id="manualBookForm" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; margin-bottom:16px;">
+  <div id="manualBookForm" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; margin-bottom:14px;">
     <h2 style="margin-top:0;">Новий запис (по телефону)</h2>
     <select id="manMasterSelect"></select>
     <select id="manServiceSelect"></select>
@@ -182,6 +190,47 @@
     <input type="text" id="manClientName" placeholder="Ім'я клієнта">
     <input type="tel" id="manClientPhone" placeholder="+38 0__ ___ __ __ (необов'язково)" oninput="formatPhoneInput(this)">
     <button class="btn-block" onclick="submitManualBooking()">✅ Підтвердити запис</button>
+  </div>
+
+  <!-- Редактор кадрування фото доступний тільки адміну -->
+  <div id="adminPhotoEditorWrap" style="display:none; margin-bottom:14px;">
+    <button class="btn-block" id="btnTogglePhotoEditor" onclick="togglePhotoEditor()" style="margin-top:0; background:var(--sec-bg); color:var(--text); border:1px solid rgba(120,120,120,0.3);">
+      🖼 Налаштувати фото майстрів
+    </button>
+    <div id="photoEditorBox" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; margin-top:8px;">
+      <h2 style="margin-top:0;">Живе прев'ю картки майстра</h2>
+      <select id="editPhotoMasterSelect" onchange="loadPhotoEditorMaster()" style="background:var(--bg);"></select>
+      
+      <div style="max-width: 175px; margin: 12px auto 16px;">
+        <div class="master-card" style="background:var(--bg); box-shadow: 0 4px 12px rgba(0,0,0,0.08); pointer-events:none;">
+          <div class="master-photo-wrap">
+            <img id="previewMasterImg" src="" alt="Preview">
+          </div>
+          <div class="master-name" id="previewMasterName"></div>
+          <div class="master-role" id="previewMasterRole"></div>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-label"><span>↕️ Вгору / Вниз</span><span><span id="valPosY">15</span>%</span></div>
+        <input type="range" id="rangePosY" min="0" max="100" value="15" oninput="updatePhotoPreview()">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-label"><span>↔️ Вліво / Вправо</span><span><span id="valPosX">50</span>%</span></div>
+        <input type="range" id="rangePosX" min="0" max="100" value="50" oninput="updatePhotoPreview()">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-label"><span>🔍 Наближення (зум)</span><span><span id="valScale">100</span>%</span></div>
+        <input type="range" id="rangeScale" min="100" max="180" value="100" oninput="updatePhotoPreview()">
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button class="btn-block" onclick="resetPhotoPreview()" style="background:rgba(120,120,120,0.2); color:var(--text);">↺ Скинути</button>
+        <button class="btn-block" id="btnSavePhotoPos" onclick="savePhotoPos()">💾 Зберегти</button>
+      </div>
+    </div>
   </div>
 
   <!-- Фільтр майстра доступний тільки адміну -->
@@ -336,15 +385,53 @@
   }
 
   async function init() {
-    const res = await fetch(`${API_URL}?userId=${userId}`, { cache: 'no-store' });
-    appData = await res.json();
-    document.getElementById('loader').style.display = 'none';
+    const loaderTitle = document.querySelector('.loader-title');
+    const loaderSub = document.querySelector('.loader-sub');
 
-    if (appData.role === 'admin' || appData.role === 'master') {
-      setupStaffView();
-    } else {
-      setupClientView();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+    try {
+      const res = await fetch(`${API_URL}?userId=${userId}`, {
+        method: 'GET',
+        redirect: 'follow',
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      const rawText = await res.text();
+      try {
+        appData = JSON.parse(rawText);
+      } catch (e) {
+        loaderTitle.innerText = '⚠️ Помилка відповіді сервера';
+        loaderSub.innerText = rawText.slice(0, 140);
+        return;
+      }
+
+      document.getElementById('loader').style.display = 'none';
+
+      if (appData.role === 'admin' || appData.role === 'master') {
+        setupStaffView();
+      } else {
+        setupClientView();
+      }
+    } catch (err) {
+      clearTimeout(timeoutId);
+      loaderTitle.innerText = err.name === 'AbortError'
+        ? '⏳ Сервер довго не відповідає'
+        : '⚠️ Помилка завантаження';
+      loaderSub.innerHTML = `${err.message}<br><button class="btn-block" style="max-width:200px;margin-top:12px;" onclick="location.reload()">🔄 Спробувати ще раз</button>`;
     }
+  }
+
+  // ================= КАДРУВАННЯ ФОТО =================
+  function parsePhotoStyle(photoPos) {
+    if (!photoPos) return 'object-position: 50% 15%; transform-origin: 50% 15%; transform: scale(1);';
+    const [posPart, scalePart] = photoPos.split('|').map(s => s.trim());
+    const pos = posPart || '50% 15%';
+    const scale = scalePart || '1';
+    return `object-position: ${pos}; transform-origin: ${pos}; transform: scale(${scale});`;
   }
 
   // ================= ЛОГІКА КЛІЄНТА =================
@@ -369,7 +456,9 @@
   function renderMasters() {
     document.getElementById('mastersList').innerHTML = appData.masters.map(m => `
       <div class="master-card ${state.master.id === m.id ? 'active' : ''}" onclick="selectMaster('${m.id}')">
-        <img src="${m.photo}" alt="${m.name}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2563eb&color=fff&size=200'">
+        <div class="master-photo-wrap">
+          <img src="${m.photo}" style="${parsePhotoStyle(m.photoPos)}" alt="${m.name}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2563eb&color=fff&size=200'">
+        </div>
         <div class="master-name">${m.name}</div>
         <div class="master-role">${m.role}</div>
       </div>
@@ -591,16 +680,112 @@
       badge.innerText = '👑 РЕЖИМ АДМІНІСТРАТОРА';
       document.getElementById('adminMasterFilter').style.display = 'block';
       document.getElementById('blockMasterSelect').style.display = 'block';
+      document.getElementById('adminPhotoEditorWrap').style.display = 'block';
 
       const options = appData.masters.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
       document.getElementById('masterFilterSelect').innerHTML = `<option value="ALL">Всі майстри</option>` + options;
       document.getElementById('blockMasterSelect').innerHTML = options;
+      document.getElementById('editPhotoMasterSelect').innerHTML = appData.masters.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
     } else {
       badge.innerText = `💈 МАЙСТЕР: ${appData.currentMasterName.toUpperCase()}`;
     }
 
     initManualForm();
     renderDates('staffDatesList', false);
+  }
+
+  // ================= РЕДАКТОР КАДРУВАННЯ ФОТО (АДМІН) =================
+  function togglePhotoEditor() {
+    const box = document.getElementById('photoEditorBox');
+    const show = box.style.display === 'none';
+    box.style.display = show ? 'block' : 'none';
+    document.getElementById('btnTogglePhotoEditor').innerText = show
+      ? '✖ Закрити редактор фото'
+      : '🖼 Налаштувати фото майстрів';
+    if (show) loadPhotoEditorMaster();
+  }
+
+  function loadPhotoEditorMaster() {
+    const mId = document.getElementById('editPhotoMasterSelect').value;
+    const m = appData.masters.find(x => String(x.id) === String(mId));
+    if (!m) return;
+
+    const previewImg = document.getElementById('previewMasterImg');
+    previewImg.onerror = () => {
+      previewImg.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2563eb&color=fff&size=200`;
+    };
+    previewImg.src = m.photo;
+    document.getElementById('previewMasterName').innerText = m.name;
+    document.getElementById('previewMasterRole').innerText = m.role;
+
+    let x = 50, y = 15, scale = 100;
+    if (m.photoPos) {
+      const [posPart, scalePart] = m.photoPos.split('|').map(s => s.trim());
+      if (posPart) {
+        const parts = posPart.replace(/%/g, '').split(/\s+/);
+        x = Number(parts[0]) || 50;
+        y = Number(parts[1]) || 15;
+      }
+      if (scalePart) scale = Math.round(Number(scalePart) * 100);
+    }
+
+    document.getElementById('rangePosX').value = x;
+    document.getElementById('rangePosY').value = y;
+    document.getElementById('rangeScale').value = scale;
+    updatePhotoPreview();
+  }
+
+  function updatePhotoPreview() {
+    const x = document.getElementById('rangePosX').value;
+    const y = document.getElementById('rangePosY').value;
+    const scale = document.getElementById('rangeScale').value;
+
+    document.getElementById('valPosX').innerText = x;
+    document.getElementById('valPosY').innerText = y;
+    document.getElementById('valScale').innerText = scale;
+
+    const img = document.getElementById('previewMasterImg');
+    img.style.objectPosition = `${x}% ${y}%`;
+    img.style.transformOrigin = `${x}% ${y}%`;
+    img.style.transform = `scale(${(scale / 100).toFixed(2)})`;
+  }
+
+  function resetPhotoPreview() {
+    document.getElementById('rangePosX').value = 50;
+    document.getElementById('rangePosY').value = 15;
+    document.getElementById('rangeScale').value = 100;
+    updatePhotoPreview();
+  }
+
+  async function savePhotoPos() {
+    const mId = document.getElementById('editPhotoMasterSelect').value;
+    const x = document.getElementById('rangePosX').value;
+    const y = document.getElementById('rangePosY').value;
+    const scale = (Number(document.getElementById('rangeScale').value) / 100).toFixed(2);
+    const photoPos = `${x}% ${y}% | ${scale}`;
+
+    const btn = document.getElementById('btnSavePhotoPos');
+    btn.innerText = '⏳ Збереження...';
+    btn.disabled = true;
+
+    const m = appData.masters.find(x => String(x.id) === String(mId));
+    if (m) m.photoPos = photoPos;
+
+    try {
+      await fetch(API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'updatePhotoPos', masterId: mId, photoPos })
+      });
+      tg.showAlert('✅ Вигляд фото збережено!');
+      togglePhotoEditor();
+    } catch (err) {
+      tg.showAlert('Помилка збереження: ' + err.message);
+    } finally {
+      btn.innerText = '💾 Зберегти';
+      btn.disabled = false;
+    }
   }
 
   function renderStaffSchedule() {
@@ -737,6 +922,8 @@
 
     const res = await fetch(API_URL, {
       method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'book',
         isBlock: true,
@@ -762,14 +949,24 @@
   async function unblockSlot(rowNum) {
     appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
     renderStaffSchedule();
-    fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
+    fetch(API_URL, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'cancel', rowNum })
+    });
   }
 
   async function unblockGroup(rowNums) {
     appData.bookings = appData.bookings.filter(b => !rowNums.includes(b.rowNum));
     renderStaffSchedule();
     for (const rNum of rowNums) {
-      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum: rNum }) });
+      await fetch(API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'cancel', rowNum: rNum })
+      });
     }
   }
 
@@ -780,7 +977,12 @@
       if (appData.role === 'client') renderMyBookings();
       else renderStaffSchedule();
 
-      fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
+      fetch(API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'cancel', rowNum })
+      });
     });
   }
 
@@ -927,6 +1129,8 @@
 
     await fetch(API_URL, {
       method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'book',
         isBlock: true,
