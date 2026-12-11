@@ -471,8 +471,7 @@
   }
 
   // Малюємо сітку слотів для миттєвого закриття в 1 клік
-  // Сітка годин для швидкого перекреслення / розблокування в 1 клік
-  function renderStaffBlockGrid() {
+function renderStaffBlockGrid() {
     const grid = document.getElementById('staffBlockGrid');
     const targetMaster = appData.role === 'admin'
       ? document.getElementById('blockMasterSelect').value
@@ -480,13 +479,19 @@
 
     const dayBookings = appData.bookings.filter(b => b.date === state.staffDate && b.master === targetMaster);
 
+    const now = new Date();
+    const todayStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+
     let html = '';
     for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
+      // Відсікаємо години, які вже минули сьогодні
+      if (state.staffDate === todayStr && m <= nowMin) continue;
+
       const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
       const booking = dayBookings.find(b => b.time === t);
 
       if (booking) {
-        // Якщо це технічна перерва персоналу — дозволяємо розблокувати по кліку
         const isPersonalBlock = booking.clientName === 'Персонал';
         const clickAction = isPersonalBlock
           ? `unblockSlot(${booking.rowNum})`
@@ -497,7 +502,7 @@
         html += `<div class="time-slot" onclick="blockSlot('${t}')">${t}</div>`;
       }
     }
-    grid.innerHTML = html;
+    grid.innerHTML = html || '<div style="grid-column: 1/-1; color: var(--hint);">На сьогодні робочий день завершено</div>';
   }
 
   // Закрити один слот (30 хв)
@@ -618,7 +623,6 @@
     dSelect.innerHTML = dOpts;
   }
 
-  // Підтягуємо тільки вільні години для обраного майстра, дати та тривалості послуги
   function updateManualTimes() {
     const masterName = document.getElementById('manMasterSelect').value;
     const dateStr = document.getElementById('manDateSelect').value;
@@ -632,19 +636,29 @@
         .map(b => b.time)
     );
 
+    const now = new Date();
+    const todayStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+
     const allSlots = [];
     for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
-      allSlots.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+      allSlots.push({
+        min: m,
+        str: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+      });
     }
 
     let tOpts = '';
     for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
+      // Не даємо записати клієнта на час, який вже минув
+      if (dateStr === todayStr && allSlots[i].min <= nowMin) continue;
+
       let free = true;
       for (let j = 0; j < slotsNeeded; j++) {
-        if (busySet.has(allSlots[i + j])) { free = false; break; }
+        if (busySet.has(allSlots[i + j].str)) { free = false; break; }
       }
       if (free) {
-        tOpts += `<option value="${allSlots[i]}">${allSlots[i]}</option>`;
+        tOpts += `<option value="${allSlots[i].str}">${allSlots[i].str}</option>`;
       }
     }
     document.getElementById('manTimeSelect').innerHTML = tOpts || '<option value="">Немає вікон</option>';
