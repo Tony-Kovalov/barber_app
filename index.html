@@ -272,6 +272,13 @@
     } else {
       state.staffDate = d;
       renderDates('staffDatesList', false);
+      
+      // Синхронізуємо дату та перераховуємо години у формі ручного запису
+      const manDate = document.getElementById('manDateSelect');
+      if (manDate) {
+        manDate.value = d;
+        updateManualTimes();
+      }
     }
   }
 
@@ -596,7 +603,12 @@
     document.getElementById('btnToggleManual').innerText = isHidden
       ? '✖ Закрити форму запису'
       : '➕ Записати клієнта по телефону';
-    if (isHidden) updateManualTimes();
+    if (isHidden) {
+      if (state.staffDate) {
+        document.getElementById('manDateSelect').value = state.staffDate;
+      }
+      updateManualTimes();
+    }
   }
 
   function initManualForm() {
