@@ -152,8 +152,19 @@
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
 
-  // Точний поточний час і дата в Києві (числові значення без помилок порівняння рядків)
+  // Точний поточний час і дата в Києві (пріоритет серверному часу з Google Таблиці)
   function getKyivClock() {
+    if (appData && appData.serverTime && appData.serverTime.todayStr) {
+      const [dd, mm, yyyy] = String(appData.serverTime.todayStr).trim().split('.').map(Number);
+      return {
+        todayStr: `${String(dd).padStart(2, '0')}.${String(mm).padStart(2, '0')}.${yyyy}`,
+        nowMin: Number(appData.serverTime.nowMin),
+        year: yyyy,
+        month: mm - 1,
+        day: dd
+      };
+    }
+
     const now = new Date();
     const parts = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Europe/Kyiv',
@@ -534,7 +545,7 @@
 
     let html = '';
     for (let m = start; m < end; m += step) {
-      if (isToday && m <= nowMin) continue;
+      if (isToday && m < nowMin) continue;
 
       const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
       const booking = dayBookings.find(b => b.time === t);
@@ -695,8 +706,8 @@
 
     let tOpts = '';
     for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
-      // На сьогодні показуємо всі слоти, які ще не почалися
-      if (isToday && allSlots[i].min <= nowMin) continue;
+      // На сьогодні показуємо всі слоти, які ще не почалися (з допуском 10 хв, якщо клієнт прийшов прямо зараз)
+      if (isToday && allSlots[i].min + 10 < nowMin) continue;
 
       let free = true;
       for (let j = 0; j < slotsNeeded; j++) {
