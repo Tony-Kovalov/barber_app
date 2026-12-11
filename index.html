@@ -393,7 +393,9 @@
 
   function renderOrRefreshApp() {
     document.getElementById('loader').style.display = 'none';
-    if (appData.role === 'admin' || appData.role === 'master') {
+    const effectiveRole = (requestedMode === 'client') ? 'client' : appData.role;
+
+    if (effectiveRole === 'admin' || effectiveRole === 'master') {
       if (!isUiInitialized) {
         isUiInitialized = true;
         setupStaffView();
@@ -970,7 +972,7 @@
     tg.showConfirm('Точно скасувати цей запис?', async (ok) => {
       if (!ok) return;
       appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
-      if (appData.role === 'client') renderMyBookings();
+      if (requestedMode === 'client' || appData.role === 'client') renderMyBookings();
       else renderStaffSchedule();
 
       fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
