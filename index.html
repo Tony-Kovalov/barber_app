@@ -384,44 +384,46 @@
     return result;
   }
 
-  async function init() {
-    const loaderTitle = document.querySelector('.loader-title');
-    const loaderSub = document.querySelector('.loader-sub');
+  function applyAppData(isRefresh = false) {
+    document.getElementById('loader').style.display = 'none';
+    if (appData.role === 'admin' || appData.role === 'master') {
+      if (!isRefresh) setupStaffView();
+      else renderStaffSchedule();
+    } else {
+      if (!isRefresh) setupClientView();
+      else {
+        renderMasters();
+        renderTimes();
+        renderMyBookings();
+      }
+    }
+  }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+  async function init() {
+    const cacheKey = `barber_cache_${userId || 'guest'}`;
+    let hasCached = false;
 
     try {
-      const res = await fetch(`${API_URL}?userId=${userId}`, {
-        method: 'GET',
-        redirect: 'follow',
-        cache: 'no-store',
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-
-      const rawText = await res.text();
-      try {
-        appData = JSON.parse(rawText);
-      } catch (e) {
-        loaderTitle.innerText = '⚠️ Помилка відповіді сервера';
-        loaderSub.innerText = rawText.slice(0, 140);
-        return;
+      const cachedRaw = localStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        appData = JSON.parse(cachedRaw);
+        hasCached = true;
+        applyAppData(false);
       }
+    } catch (e) {}
 
-      document.getElementById('loader').style.display = 'none';
+    try {
+      const res = await fetch(`${API_URL}?userId=${userId}&t=${Date.now()}`);
+      const freshData = await res.json();
 
-      if (appData.role === 'admin' || appData.role === 'master') {
-        setupStaffView();
-      } else {
-        setupClientView();
-      }
+      appData = freshData;
+      localStorage.setItem(cacheKey, JSON.stringify(freshData));
+      applyAppData(hasCached);
     } catch (err) {
-      clearTimeout(timeoutId);
-      loaderTitle.innerText = err.name === 'AbortError'
-        ? '⏳ Сервер довго не відповідає'
-        : '⚠️ Помилка завантаження';
-      loaderSub.innerHTML = `${err.message}<br><button class="btn-block" style="max-width:200px;margin-top:12px;" onclick="location.reload()">🔄 Спробувати ще раз</button>`;
+      if (!hasCached) {
+        document.querySelector('.loader-title').innerText = '⚠️ Помилка завантаження';
+        document.querySelector('.loader-sub').innerHTML = `${err.message}<br><button class="btn-block" style="max-width:200px;margin-top:12px;" onclick="location.reload()">🔄 Спробувати ще раз</button>`;
+      }
     }
   }
 
@@ -644,23 +646,13 @@
     try {
       const res = await fetch(API_URL, {
         method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
 
-      const rawText = await res.text();
-      let result;
-      try {
-        result = JSON.parse(rawText);
-      } catch (parseErr) {
-        tg.MainButton.hideProgress();
-        tg.showAlert('Помилка відповіді сервера: ' + rawText.slice(0, 120));
-        return;
-      }
-
+      const result = await res.json();
       tg.MainButton.hideProgress();
       if (result.status === 'ok') {
+        localStorage.removeItem(`barber_cache_${userId || 'guest'}`);
         tg.close();
       } else {
         tg.showAlert(result.message || 'Помилка запису');
@@ -770,12 +762,11 @@
 
     const m = appData.masters.find(x => String(x.id) === String(mId));
     if (m) m.photoPos = photoPos;
+    localStorage.setItem(`barber_cache_${userId || 'guest'}`, JSON.stringify(appData));
 
     try {
       await fetch(API_URL, {
         method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: 'updatePhotoPos', masterId: mId, photoPos })
       });
       tg.showAlert('✅ Вигляд фото збережено!');
@@ -922,8 +913,6 @@
 
     const res = await fetch(API_URL, {
       method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'book',
         isBlock: true,
@@ -949,24 +938,14 @@
   async function unblockSlot(rowNum) {
     appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
     renderStaffSchedule();
-    fetch(API_URL, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'cancel', rowNum })
-    });
+    fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
   }
 
   async function unblockGroup(rowNums) {
     appData.bookings = appData.bookings.filter(b => !rowNums.includes(b.rowNum));
     renderStaffSchedule();
     for (const rNum of rowNums) {
-      await fetch(API_URL, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'cancel', rowNum: rNum })
-      });
+      await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum: rNum }) });
     }
   }
 
@@ -977,12 +956,7 @@
       if (appData.role === 'client') renderMyBookings();
       else renderStaffSchedule();
 
-      fetch(API_URL, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'cancel', rowNum })
-      });
+      fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
     });
   }
 
@@ -1129,8 +1103,6 @@
 
     await fetch(API_URL, {
       method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'book',
         isBlock: true,
