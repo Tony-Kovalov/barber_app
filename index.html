@@ -171,7 +171,9 @@
     };
   }
 
-  // Генерація дат: includeToday = false (для запису — від ЗАВТРА на 10 днів), includeToday = true (для перегляду розкладу майстром)
+  // Генерація дат:
+  // includeToday = false -> для клієнтів (тільки від ЗАВТРА на 10 днів вперед)
+  // includeToday = true  -> для персоналу (від СЬОГОДНІ на 10 днів вперед)
   function getDatesList(includeToday) {
     const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     const result = [];
@@ -180,9 +182,8 @@
     const daysCount = Number(appData?.config?.daysAhead) || 10;
 
     const startOffset = includeToday ? 0 : 1;
-    const endOffset = includeToday ? daysCount : daysCount;
 
-    for (let i = startOffset; i <= endOffset; i++) {
+    for (let i = startOffset; i <= daysCount; i++) {
       const d = new Date(kyivNow.getFullYear(), kyivNow.getMonth(), kyivNow.getDate() + i);
       const dd = String(d.getDate()).padStart(2, '0');
       const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -298,7 +299,7 @@
       renderDates('staffDatesList', false);
       
       const manDate = document.getElementById('manDateSelect');
-      if (manDate && Array.from(manDate.options).some(o => o.value === d)) {
+      if (manDate) {
         manDate.value = d;
         updateManualTimes();
       }
@@ -617,7 +618,7 @@
       : '➕ Записати клієнта по телефону';
     if (isHidden) {
       const dSelect = document.getElementById('manDateSelect');
-      if (state.staffDate && Array.from(dSelect.options).some(o => o.value === state.staffDate)) {
+      if (state.staffDate) {
         dSelect.value = state.staffDate;
       }
       updateManualTimes();
@@ -640,9 +641,9 @@
       .join('');
     sSelect.onchange = updateManualTimes;
 
-    // У записі по телефону показуємо дати від ЗАВТРА на 10 днів вперед (includeToday = false)
+    // У записі по телефону показуємо дати від СЬОГОДНІ на 10 днів вперед (includeToday = true)
     const dSelect = document.getElementById('manDateSelect');
-    dSelect.innerHTML = getDatesList(false)
+    dSelect.innerHTML = getDatesList(true)
       .map(item => `<option value="${item.fullDate}">${item.label}</option>`)
       .join('');
     dSelect.onchange = updateManualTimes;
@@ -664,19 +665,28 @@
         .map(b => b.time)
     );
 
+    const { todayStr, nowMin } = getKyivClock();
+    const isToday = (dateStr === todayStr);
+
     const allSlots = [];
     for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
-      allSlots.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+      allSlots.push({
+        min: m,
+        str: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+      });
     }
 
     let tOpts = '';
     for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
+      // Відсікаємо минулі години, якщо обрано "Сьогодні"
+      if (isToday && allSlots[i].min <= nowMin) continue;
+
       let free = true;
       for (let j = 0; j < slotsNeeded; j++) {
-        if (busySet.has(allSlots[i + j])) { free = false; break; }
+        if (busySet.has(allSlots[i + j].str)) { free = false; break; }
       }
       if (free) {
-        tOpts += `<option value="${allSlots[i]}">${allSlots[i]}</option>`;
+        tOpts += `<option value="${allSlots[i].str}">${allSlots[i].str}</option>`;
       }
     }
     document.getElementById('manTimeSelect').innerHTML = tOpts || '<option value="">Немає вікон</option>';
