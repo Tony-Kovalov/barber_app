@@ -112,12 +112,17 @@
   <h2>Розклад записів</h2>
   <div id="staffScheduleList"></div>
 
-  <h2>Швидке блокування часу (Перерва / Вихідний)</h2>
-  <div style="display:flex; gap:8px;">
-    <select id="blockMasterSelect" style="display:none;"></select>
-    <select id="blockTimeSelect"></select>
+  <h2>Швидке блокування часу</h2>
+  <select id="blockMasterSelect" style="display:none;" onchange="renderStaffSchedule()"></select>
+  
+  <div class="tabs" style="margin-bottom: 10px;">
+    <div class="tab active" id="dur1" onclick="setBlockDur(1)">30 хв</div>
+    <div class="tab" id="dur2" onclick="setBlockDur(2)">1 год</div>
+    <div class="tab" id="dur4" onclick="setBlockDur(4)">2 год</div>
+    <div class="tab" onclick="blockWholeDay()" style="color: var(--danger);">Весь день</div>
   </div>
-  <button class="btn-block" onclick="blockSlot()">🔒 Закрити цей слот (30 хв)</button>
+
+  <div class="times-grid" id="staffBlockGrid"></div>
 </div>
 
 <script>
@@ -134,7 +139,8 @@
     selectedServices: new Set(),
     date: null,
     staffDate: null,
-    time: null
+    time: null,
+    blockSlotsCount: 1
   };
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
@@ -370,15 +376,14 @@
       badge.innerText = `💈 МАЙСТЕР: ${appData.currentMasterName.toUpperCase()}`;
     }
 
-    // Заповнюємо список годин для швидкого блокування
-    let timeOpts = '';
-    for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
-      const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      timeOpts += `<option value="${t}">${t}</option>`;
-    }
-    document.getElementById('blockTimeSelect').innerHTML = timeOpts;
-
     renderDates('staffDatesList', false);
+  }
+
+  function setBlockDur(slots) {
+    state.blockSlotsCount = slots;
+    [1, 2, 4].forEach(n => {
+      document.getElementById(`dur${n}`).classList.toggle('active', n === slots);
+    });
   }
 
   function renderStaffSchedule() {
@@ -387,33 +392,63 @@
       ? document.getElementById('masterFilterSelect').value
       : appData.currentMasterName;
 
+    // Якщо адмін вибрав конкретного майстра у верхньому фільтрі — синхронізуємо і нижній блок
+    if (appData.role === 'admin' && selectedMaster !== 'ALL') {
+      document.getElementById('blockMasterSelect').value = selectedMaster;
+    }
+
     const filtered = appData.bookings
       .filter(b => b.date === state.staffDate && !b.isContinuation && (selectedMaster === 'ALL' || b.master === selectedMaster))
       .sort((a, b) => a.time.localeCompare(b.time));
 
     if (filtered.length === 0) {
       list.innerHTML = '<div style="color:var(--hint); padding: 10px 0;">На цю дату записів немає.</div>';
-      return;
+    } else {
+      list.innerHTML = filtered.map(b => `
+        <div class="booking-card">
+          <div class="booking-top">
+            <span>⏰ ${b.time} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
+            <span>${b.price > 0 ? b.price + ' грн' : ''}</span>
+          </div>
+          <div class="booking-detail">✂️ <b>${b.services}</b></div>
+          <div class="booking-detail">👤 ${b.clientName} ${b.phone ? `(<a href="tel:${b.phone}">${b.phone}</a>)` : ''}</div>
+          <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати / Звільнити</button>
+        </div>
+      `).join('');
     }
 
-    list.innerHTML = filtered.map(b => `
-      <div class="booking-card">
-        <div class="booking-top">
-          <span>⏰ ${b.time} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
-          <span>${b.price > 0 ? b.price + ' грн' : ''}</span>
-        </div>
-        <div class="booking-detail">✂️ <b>${b.services}</b></div>
-        <div class="booking-detail">👤 ${b.clientName} ${b.phone ? `(<a href="tel:${b.phone}">${b.phone}</a>)` : ''}</div>
-        <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати / Звільнити</button>
-      </div>
-    `).join('');
+    renderStaffBlockGrid();
   }
 
-  async function blockSlot() {
+  // Малюємо сітку слотів для миттєвого закриття в 1 клік
+  function renderStaffBlockGrid() {
+    const grid = document.getElementById('staffBlockGrid');
+    const targetMaster = appData.role === 'admin'
+      ? document.getElementById('blockMasterSelect').value
+      : appData.currentMasterName;
+
+    const busySet = new Set(
+      appData.bookings
+        .filter(b => b.date === state.staffDate && b.master === targetMaster)
+        .map(b => b.time)
+    );
+
+    let html = '';
+    for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
+      const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      if (busySet.has(t)) {
+        html += `<div class="time-slot busy">${t}</div>`;
+      } else {
+        html += `<div class="time-slot" onclick="blockSlot('${t}', ${state.blockSlotsCount})">${t}</div>`;
+      }
+    }
+    grid.innerHTML = html;
+  }
+
+  async function blockSlot(time, slotsCount) {
     const masterName = appData.role === 'admin'
       ? document.getElementById('blockMasterSelect').value
       : appData.currentMasterName;
-    const time = document.getElementById('blockTimeSelect').value;
 
     const payload = {
       action: 'book',
@@ -421,9 +456,9 @@
       masterName,
       date: state.staffDate,
       time,
-      servicesText: 'Перерва / Блок майстра',
+      servicesText: slotsCount > 1 ? `Перерва (${slotsCount * appData.config.slotStep} хв)` : 'Перерва',
       totalPrice: 0,
-      totalSlots: 1,
+      totalSlots: slotsCount,
       clientName: 'Персонал',
       phone: '',
       chatId: ''
@@ -432,11 +467,23 @@
     const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
     const result = await res.json();
     if (result.status === 'ok') {
-      tg.showAlert(`Час ${time} (${masterName}) закрито.`);
       init();
     } else {
-      tg.showAlert(result.message || 'Цей час вже зайнято');
+      tg.showAlert(result.message || 'Частина цього часу вже зайнята клієнтом');
     }
+  }
+
+  async function blockWholeDay() {
+    const masterName = appData.role === 'admin'
+      ? document.getElementById('blockMasterSelect').value
+      : appData.currentMasterName;
+
+    tg.showConfirm(`Закрити весь день (${state.staffDate}) для майстра ${masterName}?`, async (ok) => {
+      if (!ok) return;
+      const startTime = `${String(appData.config.workStart).padStart(2, '0')}:00`;
+      const totalDaySlots = Math.floor(((appData.config.workEnd - appData.config.workStart) * 60) / appData.config.slotStep);
+      await blockSlot(startTime, totalDaySlots);
+    });
   }
 
   async function cancelBooking(rowNum) {
