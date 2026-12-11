@@ -272,7 +272,6 @@
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
 
-  // ================= ФОРМАТУВАННЯ ТА ВАЛІДАЦІЯ ТЕЛЕФОНУ =================
   function formatPhoneInput(input) {
     input.classList.remove('invalid');
     let digits = input.value.replace(/\D/g, '');
@@ -396,6 +395,8 @@
     const effectiveRole = (requestedMode === 'client') ? 'client' : appData.role;
 
     if (effectiveRole === 'admin' || effectiveRole === 'master') {
+      document.getElementById('clientView').style.display = 'none';
+      document.getElementById('staffView').style.display = 'block';
       if (!isUiInitialized) {
         isUiInitialized = true;
         setupStaffView();
@@ -403,6 +404,8 @@
         renderStaffSchedule();
       }
     } else {
+      document.getElementById('staffView').style.display = 'none';
+      document.getElementById('clientView').style.display = 'block';
       if (!isUiInitialized) {
         isUiInitialized = true;
         setupClientView();
@@ -446,7 +449,6 @@
     }
   }
 
-  // ================= КАДРУВАННЯ ФОТО =================
   function parsePhotoStyle(photoPos) {
     if (!photoPos) return 'object-position: 50% 15%; transform-origin: 50% 15%; transform: scale(1);';
     const [posPart, scalePart] = photoPos.split('|').map(s => s.trim());
@@ -455,7 +457,6 @@
     return `object-position: ${pos}; transform-origin: ${pos}; transform: scale(${scale});`;
   }
 
-  // ================= ЛОГІКА КЛІЄНТА =================
   function setupClientView() {
     document.getElementById('clientView').style.display = 'block';
     state.master = appData.masters[0];
@@ -682,7 +683,6 @@
     }
   });
 
-  // ================= ЛОГІКА ПЕРСОНАЛУ (МАЙСТЕР / АДМІН) =================
   function setupStaffView() {
     document.getElementById('staffView').style.display = 'block';
     const badge = document.getElementById('roleBadge');
@@ -705,7 +705,6 @@
     renderDates('staffDatesList', false);
   }
 
-  // ================= РЕДАКТОР КАДРУВАННЯ ФОТО (АДМІН) =================
   function togglePhotoEditor() {
     const box = document.getElementById('photoEditorBox');
     const show = box.style.display === 'none';
@@ -979,7 +978,6 @@
     });
   }
 
-  // ================= ФОРМА РУЧНОГО ЗАПИСУ ПО ТЕЛЕФОНУ =================
   function toggleManualForm() {
     const form = document.getElementById('manualBookForm');
     const isHidden = form.style.display === 'none';
