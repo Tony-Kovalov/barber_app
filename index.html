@@ -99,6 +99,23 @@
 <!-- ІНТЕРФЕЙС ПЕРСОНАЛУ (МАЙСТЕР / АДМІН) -->
 <div id="staffView" style="display:none;">
   <div class="badge" id="roleBadge"></div>
+  
+  <button class="btn-block" id="btnToggleManual" onclick="toggleManualForm()" style="margin-top:0; margin-bottom:14px;">
+    ➕ Записати клієнта по телефону
+  </button>
+
+  <div id="manualBookForm" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; margin-bottom:16px;">
+    <h2 style="margin-top:0;">Новий запис (по телефону)</h2>
+    <select id="manMasterSelect"></select>
+    <select id="manServiceSelect"></select>
+    <div style="display:flex; gap:8px;">
+      <select id="manDateSelect" onchange="updateManualTimes()"></select>
+      <select id="manTimeSelect"></select>
+    </div>
+    <input type="text" id="manClientName" placeholder="Ім'я клієнта">
+    <input type="tel" id="manClientPhone" placeholder="Телефон клієнта">
+    <button class="btn-block" onclick="submitManualBooking()">✅ Підтвердити запис</button>
+  </div>
 
   <!-- Фільтр майстра доступний тільки адміну -->
   <div id="adminMasterFilter" style="display:none;">
@@ -370,6 +387,7 @@
     }
 
     renderDates('staffDatesList', false);
+    initManualForm();
   }
 
   function renderStaffSchedule() {
@@ -555,6 +573,145 @@
       else renderStaffSchedule();
 
       fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'cancel', rowNum }) });
+    });
+  }
+
+  function toggleManualForm() {
+    const form = document.getElementById('manualBookForm');
+    const isHidden = form.style.display === 'none';
+    form.style.display = isHidden ? 'block' : 'none';
+    document.getElementById('btnToggleManual').innerText = isHidden
+      ? '✖ Закрити форму запису'
+      : '➕ Записати клієнта по телефону';
+    if (isHidden) updateManualTimes();
+  }
+
+  function initManualForm() {
+    // 1. Майстер (для адміна — вибір зі списку, для майстра — тільки він сам)
+    const mSelect = document.getElementById('manMasterSelect');
+    if (appData.role === 'admin') {
+      mSelect.innerHTML = appData.masters.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+      mSelect.onchange = updateManualTimes;
+    } else {
+      mSelect.innerHTML = `<option value="${appData.currentMasterName}">${appData.currentMasterName}</option>`;
+      mSelect.style.display = 'none';
+    }
+
+    // 2. Послуги
+    document.getElementById('manServiceSelect').innerHTML = appData.services
+      .map(s => `<option value="${s.id}">${s.name} (${s.price} грн)</option>`)
+      .join('');
+    document.getElementById('manServiceSelect').onchange = updateManualTimes;
+
+    // 3. Дати
+    const dSelect = document.getElementById('manDateSelect');
+    const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+    const now = new Date();
+    let dOpts = '';
+    for (let i = 0; i < appData.config.daysAhead; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const fullDate = `${dd}.${mm}.${d.getFullYear()}`;
+      dOpts += `<option value="${fullDate}">${dd}.${mm} (${days[d.getDay()]})</option>`;
+    }
+    dSelect.innerHTML = dOpts;
+  }
+
+  // Підтягуємо тільки вільні години для обраного майстра, дати та тривалості послуги
+  function updateManualTimes() {
+    const masterName = document.getElementById('manMasterSelect').value;
+    const dateStr = document.getElementById('manDateSelect').value;
+    const srvId = document.getElementById('manServiceSelect').value;
+    const srv = appData.services.find(s => s.id === srvId);
+    const slotsNeeded = srv ? srv.slots : 1;
+
+    const busySet = new Set(
+      appData.bookings
+        .filter(b => b.date === dateStr && b.master === masterName)
+        .map(b => b.time)
+    );
+
+    const allSlots = [];
+    for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
+      allSlots.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+    }
+
+    let tOpts = '';
+    for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
+      let free = true;
+      for (let j = 0; j < slotsNeeded; j++) {
+        if (busySet.has(allSlots[i + j])) { free = false; break; }
+      }
+      if (free) {
+        tOpts += `<option value="${allSlots[i]}">${allSlots[i]}</option>`;
+      }
+    }
+    document.getElementById('manTimeSelect').innerHTML = tOpts || '<option value="">Немає вікон</option>';
+  }
+
+  async function submitManualBooking() {
+    const masterName = document.getElementById('manMasterSelect').value;
+    const date = document.getElementById('manDateSelect').value;
+    const time = document.getElementById('manTimeSelect').value;
+    const srvId = document.getElementById('manServiceSelect').value;
+    const srv = appData.services.find(s => s.id === srvId);
+    const clientName = document.getElementById('manClientName').value.trim();
+    const phone = document.getElementById('manClientPhone').value.trim() || 'Запис по тел.';
+
+    if (!time) {
+      tg.showAlert('Немає вільного часу на цю дату.');
+      return;
+    }
+    if (!clientName) {
+      tg.showAlert('Введіть ім’я клієнта.');
+      return;
+    }
+
+    // 1. Миттєво додаємо в інтерфейс (Optimistic UI)
+    const step = appData.config.slotStep;
+    const [hh, mm] = time.split(':').map(Number);
+    const baseMin = hh * 60 + mm;
+
+    for (let j = 0; j < srv.slots; j++) {
+      const curMin = baseMin + j * step;
+      const slotTime = `${String(Math.floor(curMin / 60)).padStart(2, '0')}:${String(curMin % 60).padStart(2, '0')}`;
+      appData.bookings.push({
+        rowNum: Date.now() + j,
+        date,
+        time: slotTime,
+        master: masterName,
+        services: j === 0 ? srv.name : `${srv.name} (продовження)`,
+        price: srv.price,
+        clientName,
+        phone,
+        isContinuation: j > 0
+      });
+    }
+
+    // Очищаємо поля, ховаємо форму і оновлюємо розклад
+    document.getElementById('manClientName').value = '';
+    document.getElementById('manClientPhone').value = '';
+    toggleManualForm();
+    state.staffDate = date;
+    renderDates('staffDatesList', false);
+
+    // 2. У фоні відправляємо в Google Таблицю (isBlock: true, щоб бот не намагався слати чек у порожній chatId)
+    await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'book',
+        isBlock: true,
+        masterName,
+        date,
+        time,
+        servicesText: srv.name,
+        totalPrice: srv.price,
+        totalSlots: srv.slots,
+        clientName,
+        phone,
+        chatId: ''
+      })
     });
   }
 
