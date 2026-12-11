@@ -57,6 +57,7 @@
     .btn-block { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--btn); color: var(--btn-text); font-weight: 600; font-size: 14px; margin-top: 10px; cursor: pointer; }
 
     input, select { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(120,120,120,0.3); background: var(--sec-bg); color: var(--text); font-size: 15px; margin-bottom: 10px; }
+    input.invalid { border-color: var(--danger); }
     #loader { text-align: center; padding: 50px 20px; color: var(--hint); }
   </style>
 </head>
@@ -86,7 +87,7 @@
 
     <h2>5. Контакти</h2>
     <input type="text" id="clientName" placeholder="Ваше ім'я">
-    <input type="tel" id="clientPhone" placeholder="Телефон (099...)">
+    <input type="tel" id="clientPhone" placeholder="+38 (0__) ___-__-__" oninput="formatPhoneInput(this)">
   </div>
 
   <div id="clientMySection" style="display:none;">
@@ -112,7 +113,7 @@
       <select id="manTimeSelect"></select>
     </div>
     <input type="text" id="manClientName" placeholder="Ім'я клієнта">
-    <input type="tel" id="manClientPhone" placeholder="Телефон клієнта">
+    <input type="tel" id="manClientPhone" placeholder="+38 (0__) ___-__-__ (необов'язково)" oninput="formatPhoneInput(this)">
     <button class="btn-block" onclick="submitManualBooking()">✅ Підтвердити запис</button>
   </div>
 
@@ -152,7 +153,62 @@
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
 
-  // Точний поточний час і дата в Києві (пріоритет серверному часу з Google Таблиці)
+  // ================= ФОРМАТУВАННЯ ТА ВАЛІДАЦІЯ ТЕЛЕФОНУ =================
+  function formatPhoneInput(input) {
+    input.classList.remove('invalid');
+    let digits = input.value.replace(/\D/g, '');
+    if (!digits) {
+      input.value = '';
+      return;
+    }
+
+    // Нормалізуємо початок до 380...
+    if (digits.startsWith('0')) {
+      digits = '38' + digits;
+    } else if (digits.startsWith('80')) {
+      digits = '3' + digits;
+    } else if (!digits.startsWith('380')) {
+      digits = '380' + digits;
+    }
+
+    digits = digits.slice(0, 12); // Максимум 12 цифр: 380 + 9 цифр
+
+    let formatted = '+38';
+    if (digits.length > 2) formatted += ' (' + digits.slice(2, 5);
+    if (digits.length >= 5) formatted += ') ';
+    if (digits.length > 5) formatted += digits.slice(5, 8);
+    if (digits.length > 8) formatted += '-' + digits.slice(8, 10);
+    if (digits.length > 10) formatted += '-' + digits.slice(10, 12);
+
+    input.value = formatted;
+  }
+
+  function validateUaPhone(rawValue) {
+    const digits = String(rawValue || '').replace(/\D/g, '');
+    let normalized = digits;
+
+    if (normalized.startsWith('0') && normalized.length === 10) {
+      normalized = '38' + normalized;
+    } else if (normalized.startsWith('80') && normalized.length === 11) {
+      normalized = '3' + normalized;
+    }
+
+    // Має бути 12 цифр: 380 + код українського оператора + 7 цифр
+    const validOperatorRegex = /^380(39|50|63|66|67|68|73|75|77|91|92|93|94|95|96|97|98|99)\d{7}$/;
+    if (!validOperatorRegex.test(normalized)) {
+      return { valid: false, error: 'Введіть коректний український номер телефону (наприклад, +38 099 123-45-67).' };
+    }
+
+    // Захист від номерів з одних і тих самих цифр (наприклад, 099 999-99-99 або 050 000-00-00)
+    const subscriberPart = normalized.slice(5);
+    if (/^(\d)\1{6}$/.test(subscriberPart)) {
+      return { valid: false, error: 'Введіть реальний номер телефону.' };
+    }
+
+    return { valid: true, clean: '+' + normalized };
+  }
+
+  // Точний поточний час і дата в Києві
   function getKyivClock() {
     if (appData && appData.serverTime && appData.serverTime.todayStr) {
       const [dd, mm, yyyy] = String(appData.serverTime.todayStr).trim().split('.').map(Number);
@@ -192,9 +248,6 @@
     };
   }
 
-  // Генерація дат:
-  // includeToday = false -> для клієнтів (тільки від ЗАВТРА на 10 днів вперед)
-  // includeToday = true  -> для персоналу (від СЬОГОДНІ на 10 днів вперед)
   function getDatesList(includeToday) {
     const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     const result = [];
@@ -291,7 +344,6 @@
   }
 
   function renderDates(containerId, isClient) {
-    // Клієнту показуємо дати від ЗАВТРА (false), персоналу в розкладі — з СЬОГОДНІ (true)
     const dates = getDatesList(!isClient);
     let html = '';
 
@@ -400,12 +452,24 @@
   }
 
   tg.MainButton.onClick(async () => {
-    const name = document.getElementById('clientName').value.trim();
-    const phone = document.getElementById('clientPhone').value.trim();
-    if (!name || !phone) {
-      tg.showAlert('Вкажіть ім’я та телефон.');
+    const nameInput = document.getElementById('clientName');
+    const phoneInput = document.getElementById('clientPhone');
+    const name = nameInput.value.trim();
+
+    if (name.length < 2) {
+      nameInput.classList.add('invalid');
+      tg.showAlert('Вкажіть ваше ім’я (мінімум 2 літери).');
       return;
     }
+    nameInput.classList.remove('invalid');
+
+    const phoneCheck = validateUaPhone(phoneInput.value);
+    if (!phoneCheck.valid) {
+      phoneInput.classList.add('invalid');
+      tg.showAlert(phoneCheck.error);
+      return;
+    }
+    phoneInput.classList.remove('invalid');
 
     tg.MainButton.showProgress();
     const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
@@ -418,16 +482,38 @@
       totalPrice: selectedSrvs.reduce((acc, s) => acc + Number(s.price), 0),
       totalSlots: selectedSrvs.reduce((acc, s) => acc + Number(s.slots), 0),
       clientName: name,
-      phone: phone,
+      phone: phoneCheck.clean,
       chatId: userId
     };
 
-    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
-    const result = await res.json();
-    tg.MainButton.hideProgress();
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
 
-    if (result.status === 'ok') tg.close();
-    else tg.showAlert(result.message || 'Помилка запису');
+      const rawText = await res.text();
+      let result;
+      try {
+        result = JSON.parse(rawText);
+      } catch (parseErr) {
+        tg.MainButton.hideProgress();
+        tg.showAlert('Помилка відповіді сервера: ' + rawText.slice(0, 120));
+        return;
+      }
+
+      tg.MainButton.hideProgress();
+      if (result.status === 'ok') {
+        tg.close();
+      } else {
+        tg.showAlert(result.message || 'Помилка запису');
+      }
+    } catch (err) {
+      tg.MainButton.hideProgress();
+      tg.showAlert('Помилка з’єднання: ' + err.message);
+    }
   });
 
   // ================= ЛОГІКА ПЕРСОНАЛУ (МАЙСТЕР / АДМІН) =================
@@ -665,7 +751,6 @@
       .join('');
     sSelect.onchange = updateManualTimes;
 
-    // У записі по телефону показуємо дати від СЬОГОДНІ на 10 днів вперед (includeToday = true)
     const dSelect = document.getElementById('manDateSelect');
     dSelect.innerHTML = getDatesList(true)
       .map(item => `<option value="${item.fullDate}">${item.label}</option>`)
@@ -706,7 +791,6 @@
 
     let tOpts = '';
     for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
-      // На сьогодні показуємо всі слоти, які ще не почалися (з допуском 10 хв, якщо клієнт прийшов прямо зараз)
       if (isToday && allSlots[i].min + 10 < nowMin) continue;
 
       let free = true;
@@ -727,7 +811,7 @@
     const srvId = document.getElementById('manServiceSelect').value;
     const srv = appData.services.find(s => s.id === srvId);
     const clientName = document.getElementById('manClientName').value.trim();
-    const phone = document.getElementById('manClientPhone').value.trim() || 'Запис по тел.';
+    const rawPhone = document.getElementById('manClientPhone').value.trim();
 
     if (!time) {
       tg.showAlert('Немає вільного часу на цю дату.');
@@ -736,6 +820,16 @@
     if (!clientName) {
       tg.showAlert('Введіть ім’я клієнта.');
       return;
+    }
+
+    let phone = 'Запис по тел.';
+    if (rawPhone) {
+      const phoneCheck = validateUaPhone(rawPhone);
+      if (!phoneCheck.valid) {
+        tg.showAlert(phoneCheck.error);
+        return;
+      }
+      phone = phoneCheck.clean;
     }
 
     const step = Number(appData.config.slotStep);
