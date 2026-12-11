@@ -152,22 +152,32 @@
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
 
-  // Точний київський час
+  // Точний поточний час і дата в Києві (числові значення без помилок порівняння рядків)
   function getKyivClock() {
-    if (appData && appData.serverTime && appData.serverTime.todayStr) {
-      return {
-        todayStr: String(appData.serverTime.todayStr).trim(),
-        nowMin: Number(appData.serverTime.nowMin)
-      };
-    }
     const now = new Date();
-    const kyivDate = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
-    const dd = String(kyivDate.getDate()).padStart(2, '0');
-    const mm = String(kyivDate.getMonth() + 1).padStart(2, '0');
-    const yyyy = kyivDate.getFullYear();
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Kyiv',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(now);
+
+    const get = type => parts.find(p => p.type === type).value;
+    const dd = get('day');
+    const mm = get('month');
+    const yyyy = get('year');
+    const hh = Number(get('hour')) % 24;
+    const min = Number(get('minute'));
+
     return {
       todayStr: `${dd}.${mm}.${yyyy}`,
-      nowMin: kyivDate.getHours() * 60 + kyivDate.getMinutes()
+      nowMin: hh * 60 + min,
+      year: Number(yyyy),
+      month: Number(mm) - 1,
+      day: Number(dd)
     };
   }
 
@@ -177,14 +187,13 @@
   function getDatesList(includeToday) {
     const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     const result = [];
-    const now = new Date();
-    const kyivNow = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
+    const clock = getKyivClock();
     const daysCount = Number(appData?.config?.daysAhead) || 10;
 
     const startOffset = includeToday ? 0 : 1;
 
     for (let i = startOffset; i <= daysCount; i++) {
-      const d = new Date(kyivNow.getFullYear(), kyivNow.getMonth(), kyivNow.getDate() + i);
+      const d = new Date(clock.year, clock.month, clock.day + i);
       const dd = String(d.getDate()).padStart(2, '0');
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       let label = `${dd}.${mm} (${days[d.getDay()]})`;
@@ -249,7 +258,7 @@
   }
 
   function renderServices() {
-    const step = appData.config.slotStep;
+    const step = Number(appData.config.slotStep);
     document.getElementById('servicesList').innerHTML = appData.services.map(s => `
       <div class="service-item ${state.selectedServices.has(s.id) ? 'active' : ''}" onclick="toggleService('${s.id}')">
         <div>
@@ -309,7 +318,7 @@
   function renderTimes() {
     const grid = document.getElementById('timesGrid');
     const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
-    const slotsNeeded = selectedSrvs.reduce((acc, s) => acc + s.slots, 0) || 1;
+    const slotsNeeded = selectedSrvs.reduce((acc, s) => acc + Number(s.slots), 0) || 1;
 
     const busySet = new Set(
       appData.bookings
@@ -317,9 +326,9 @@
         .map(b => b.time)
     );
 
-    const start = appData.config.workStart * 60;
-    const end = appData.config.workEnd * 60;
-    const step = appData.config.slotStep;
+    const start = Number(appData.config.workStart) * 60;
+    const end = Number(appData.config.workEnd) * 60;
+    const step = Number(appData.config.slotStep);
     const allSlots = [];
 
     for (let m = start; m < end; m += step) {
@@ -371,7 +380,7 @@
   function updateMainButton() {
     const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
     if (selectedSrvs.length > 0 && state.time) {
-      const total = selectedSrvs.reduce((acc, s) => acc + s.price, 0);
+      const total = selectedSrvs.reduce((acc, s) => acc + Number(s.price), 0);
       tg.MainButton.setText(`ЗАПИСАТИСЯ • ${total} ГРН`);
       tg.MainButton.show();
     } else {
@@ -395,8 +404,8 @@
       date: state.date,
       time: state.time,
       servicesText: selectedSrvs.map(s => s.name).join(' + '),
-      totalPrice: selectedSrvs.reduce((acc, s) => acc + s.price, 0),
-      totalSlots: selectedSrvs.reduce((acc, s) => acc + s.slots, 0),
+      totalPrice: selectedSrvs.reduce((acc, s) => acc + Number(s.price), 0),
+      totalSlots: selectedSrvs.reduce((acc, s) => acc + Number(s.slots), 0),
       clientName: name,
       phone: phone,
       chatId: userId
@@ -446,7 +455,7 @@
       .sort((a, b) => a.time.localeCompare(b.time));
 
     const grouped = [];
-    const step = appData.config.slotStep;
+    const step = Number(appData.config.slotStep);
 
     rawDay.forEach(b => {
       const isBreak = b.clientName === 'Персонал';
@@ -519,8 +528,12 @@
     const { todayStr, nowMin } = getKyivClock();
     const isToday = (String(state.staffDate).trim() === todayStr);
 
+    const start = Number(appData.config.workStart) * 60;
+    const end = Number(appData.config.workEnd) * 60;
+    const step = Number(appData.config.slotStep);
+
     let html = '';
-    for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
+    for (let m = start; m < end; m += step) {
       if (isToday && m <= nowMin) continue;
 
       const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -657,7 +670,7 @@
     const dateStr = String(document.getElementById('manDateSelect').value).trim();
     const srvId = document.getElementById('manServiceSelect').value;
     const srv = appData.services.find(s => s.id === srvId);
-    const slotsNeeded = srv ? srv.slots : 1;
+    const slotsNeeded = srv ? Number(srv.slots) : 1;
 
     const busySet = new Set(
       appData.bookings
@@ -668,17 +681,21 @@
     const { todayStr, nowMin } = getKyivClock();
     const isToday = (dateStr === todayStr);
 
+    const start = Number(appData.config.workStart) * 60;
+    const end = Number(appData.config.workEnd) * 60;
+    const step = Number(appData.config.slotStep);
+
     const allSlots = [];
-    for (let m = appData.config.workStart * 60; m < appData.config.workEnd * 60; m += appData.config.slotStep) {
+    for (let m = start; m < end; m += step) {
       allSlots.push({
-        min: m,
+        min: Number(m),
         str: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
       });
     }
 
     let tOpts = '';
     for (let i = 0; i <= allSlots.length - slotsNeeded; i++) {
-      // Відсікаємо минулі години, якщо обрано "Сьогодні"
+      // На сьогодні показуємо всі слоти, які ще не почалися
       if (isToday && allSlots[i].min <= nowMin) continue;
 
       let free = true;
@@ -710,11 +727,12 @@
       return;
     }
 
-    const step = appData.config.slotStep;
+    const step = Number(appData.config.slotStep);
+    const slotsCount = Number(srv.slots);
     const [hh, mm] = time.split(':').map(Number);
     const baseMin = hh * 60 + mm;
 
-    for (let j = 0; j < srv.slots; j++) {
+    for (let j = 0; j < slotsCount; j++) {
       const curMin = baseMin + j * step;
       const slotTime = `${String(Math.floor(curMin / 60)).padStart(2, '0')}:${String(curMin % 60).padStart(2, '0')}`;
       appData.bookings.push({
@@ -746,7 +764,7 @@
         time,
         servicesText: srv.name,
         totalPrice: srv.price,
-        totalSlots: srv.slots,
+        totalSlots: slotsCount,
         clientName,
         phone,
         chatId: ''
