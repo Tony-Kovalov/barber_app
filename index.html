@@ -81,7 +81,7 @@
       word-break: break-word;
     }
 
-    /* Верхні вкладки */
+    /* Верхні вкладки клієнта */
     .tabs { display: flex; gap: 8px; margin-bottom: 16px; background: var(--sec-bg); padding: 4px; border-radius: 12px; }
     .tab { flex: 1; text-align: center; padding: 10px; border-radius: 9px; font-weight: 600; font-size: 14px; cursor: pointer; }
     .tab.active { background: var(--bg); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
@@ -258,6 +258,7 @@
 
   const user = tg.initDataUnsafe?.user || {};
   const userId = user.id ? String(user.id) : '';
+  const requestedMode = new URLSearchParams(window.location.search).get('mode') || '';
 
   let appData = null;
   let isUiInitialized = false;
@@ -386,6 +387,10 @@
     return result;
   }
 
+  function getCacheKey() {
+    return `barber_cache_${userId || 'guest'}_${requestedMode || 'default'}`;
+  }
+
   function renderOrRefreshApp() {
     document.getElementById('loader').style.display = 'none';
     if (appData.role === 'admin' || appData.role === 'master') {
@@ -408,10 +413,9 @@
   }
 
   async function init() {
-    const cacheKey = `barber_cache_${userId || 'guest'}`;
+    const cacheKey = getCacheKey();
     let hasCached = false;
 
-    // Мінімальна тривалість показу анімації барбер-поула (750 мс)
     const minAnimDelay = new Promise(resolve => setTimeout(resolve, 750));
 
     try {
@@ -424,7 +428,7 @@
     } catch (e) {}
 
     try {
-      const res = await fetch(`${API_URL}?userId=${userId}&t=${Date.now()}`);
+      const res = await fetch(`${API_URL}?userId=${userId}&mode=${encodeURIComponent(requestedMode)}&t=${Date.now()}`);
       const freshData = await res.json();
 
       appData = freshData;
@@ -665,7 +669,7 @@
       const result = await res.json();
       tg.MainButton.hideProgress();
       if (result.status === 'ok') {
-        localStorage.removeItem(`barber_cache_${userId || 'guest'}`);
+        localStorage.removeItem(getCacheKey());
         tg.close();
       } else {
         tg.showAlert(result.message || 'Помилка запису');
@@ -775,7 +779,7 @@
 
     const m = appData.masters.find(x => String(x.id) === String(mId));
     if (m) m.photoPos = photoPos;
-    localStorage.setItem(`barber_cache_${userId || 'guest'}`, JSON.stringify(appData));
+    localStorage.setItem(getCacheKey(), JSON.stringify(appData));
 
     try {
       await fetch(API_URL, {
