@@ -438,7 +438,7 @@
     };
   }
 
-  function getDatesList(includeToday) {
+  function getDatesList(includeToday, master = null) {
     const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     const result = [];
     const clock = getKyivClock();
@@ -450,6 +450,12 @@
       const d = new Date(clock.year, clock.month, clock.day + i);
       const dd = String(d.getDate()).padStart(2, '0');
       const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const fullDate = `${dd}.${mm}.${d.getFullYear()}`;
+
+      if (master && isDayOffForMaster(fullDate, master)) {
+        continue;
+      }
+
       const weekday = days[d.getDay()];
       const dayMonth = `${dd}.${mm}`;
 
@@ -458,7 +464,7 @@
       if (i === 1) label = `Завтра (${dayMonth})`;
 
       result.push({
-        fullDate: `${dd}.${mm}.${d.getFullYear()}`,
+        fullDate,
         weekday,
         dayMonth,
         label
@@ -468,9 +474,10 @@
   }
 
   function ensureValidClientDate() {
-    const dates = getDatesList(true);
+    const dates = getDatesList(true, state.master);
+    if (!dates.length) return getKyivClock().todayStr;
     if (!state.date || !dates.some(d => d.fullDate === state.date)) {
-      state.date = dates[0] ? dates[0].fullDate : getKyivClock().todayStr;
+      state.date = dates[0].fullDate;
     }
     return state.date;
   }
@@ -590,9 +597,14 @@
       }
     }
 
+    const availableDates = getDatesList(true, state.master);
+    if (availableDates.length > 0 && !availableDates.some(d => d.fullDate === state.date)) {
+      state.date = availableDates[0].fullDate;
+    }
+
     renderMasters();
     renderServices();
-    renderTimes();
+    renderDates('clientDatesList', true);
     updateMainButton();
   }
 
@@ -629,11 +641,18 @@
   }
 
   function renderDates(containerId, isClient) {
-    const dates = getDatesList(!isClient);
+    const dates = getDatesList(!isClient, isClient ? state.master : null);
     if (isClient) {
       ensureValidClientDate();
     } else if (!state.staffDate && dates[0]) {
       state.staffDate = dates[0].fullDate;
+    }
+
+    if (!dates.length) {
+      document.getElementById(containerId).innerHTML = '<div style="color:var(--hint); padding: 6px 0;">Немає доступних робочих днів</div>';
+      if (isClient) renderTimes();
+      else renderStaffSchedule();
+      return;
     }
 
     let html = '';
