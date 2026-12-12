@@ -524,9 +524,14 @@
     try {
       const cachedRaw = localStorage.getItem(cacheKey);
       if (cachedRaw) {
-        appData = JSON.parse(cachedRaw);
-        hasCached = true;
-        minAnimDelay.then(() => renderOrRefreshApp());
+        const parsed = JSON.parse(cachedRaw);
+        if (parsed && Array.isArray(parsed.masters) && parsed.masters.every(m => m.schedule)) {
+          appData = parsed;
+          hasCached = true;
+          minAnimDelay.then(() => renderOrRefreshApp());
+        } else {
+          localStorage.removeItem(cacheKey);
+        }
       }
     } catch (e) {}
 
