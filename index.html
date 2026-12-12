@@ -272,7 +272,6 @@
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
 
-  // Повертає послуги, доступні для конкретного об'єкта майстра
   function getServicesForMaster(master) {
     const allServices = appData?.services || [];
     if (!master) return allServices;
@@ -405,6 +404,14 @@
     return result;
   }
 
+  function ensureValidClientDate() {
+    const dates = getDatesList(true);
+    if (!state.date || !dates.some(d => d.fullDate === state.date)) {
+      state.date = dates[0] ? dates[0].fullDate : getKyivClock().todayStr;
+    }
+    return state.date;
+  }
+
   function getCacheKey() {
     return `barber_cache_${userId || 'guest'}_${requestedMode || 'default'}`;
   }
@@ -429,9 +436,10 @@
         isUiInitialized = true;
         setupClientView();
       } else {
+        ensureValidClientDate();
         renderMasters();
         renderServices();
-        renderTimes();
+        renderDates('clientDatesList', true);
         renderMyBookings();
       }
     }
@@ -480,6 +488,7 @@
   function setupClientView() {
     document.getElementById('clientView').style.display = 'block';
     state.master = appData.masters[0] || null;
+    ensureValidClientDate();
     renderMasters();
     renderServices();
     renderDates('clientDatesList', true);
@@ -544,26 +553,16 @@
     `).join('');
   }
 
-  function toggleService(id) {
-    const availableIds = new Set(getServicesForMaster(state.master).map(s => String(s.id)));
-    if (!availableIds.has(String(id))) return;
-
-    if (state.selectedServices.has(id)) state.selectedServices.delete(id);
-    else state.selectedServices.add(id);
-    state.time = null;
-    renderServices();
-    renderTimes();
-    updateMainButton();
-  }
-
   function renderDates(containerId, isClient) {
     const dates = getDatesList(!isClient);
+    if (isClient) {
+      ensureValidClientDate();
+    } else if (!state.staffDate && dates[0]) {
+      state.staffDate = dates[0].fullDate;
+    }
+
     let html = '';
-
-    dates.forEach((item, i) => {
-      if (isClient && !state.date && i === 0) state.date = item.fullDate;
-      if (!isClient && !state.staffDate && i === 0) state.staffDate = item.fullDate;
-
+    dates.forEach(item => {
       const activeDate = isClient ? state.date : state.staffDate;
       html += `<div class="date-chip ${activeDate === item.fullDate ? 'active' : ''}" onclick="selectDate('${item.fullDate}', ${isClient})">${item.label}</div>`;
     });
@@ -575,7 +574,7 @@
 
   function selectDate(d, isClient) {
     if (isClient) {
-      state.date = d;
+      state.date = d || ensureValidClientDate();
       state.time = null;
       renderDates('clientDatesList', true);
       updateMainButton();
@@ -593,13 +592,14 @@
 
   function renderTimes() {
     const grid = document.getElementById('timesGrid');
+    const activeDate = ensureValidClientDate();
     const availableServices = getServicesForMaster(state.master);
     const selectedSrvs = availableServices.filter(s => state.selectedServices.has(s.id));
     const slotsNeeded = selectedSrvs.reduce((acc, s) => acc + Number(s.slots), 0) || 1;
 
     const busySet = new Set(
       appData.bookings
-        .filter(b => b.date === state.date && state.master && b.master === state.master.name)
+        .filter(b => b.date === activeDate && state.master && b.master === state.master.name)
         .map(b => b.time)
     );
 
@@ -635,6 +635,7 @@
   }
 
   function selectTime(t) {
+    ensureValidClientDate();
     state.time = t;
     renderTimes();
     updateMainButton();
@@ -661,6 +662,7 @@
     const availableServices = getServicesForMaster(state.master);
     const selectedSrvs = availableServices.filter(s => state.selectedServices.has(s.id));
     if (selectedSrvs.length > 0 && state.time && state.master) {
+      ensureValidClientDate();
       const total = selectedSrvs.reduce((acc, s) => acc + Number(s.price), 0);
       tg.MainButton.setText(`ЗАПИСАТИСЯ • ${total} ГРН`);
       tg.MainButton.show();
@@ -689,13 +691,19 @@
     }
     phoneInput.classList.remove('invalid');
 
+    const bookingDate = ensureValidClientDate();
+    if (!bookingDate || !state.time || !state.master) {
+      tg.showAlert('Оберіть майстра, послугу, дату та час.');
+      return;
+    }
+
     tg.MainButton.showProgress();
     const availableServices = getServicesForMaster(state.master);
     const selectedSrvs = availableServices.filter(s => state.selectedServices.has(s.id));
     const payload = {
       action: 'book',
       masterName: state.master.name,
-      date: state.date,
+      date: bookingDate,
       time: state.time,
       servicesText: selectedSrvs.map(s => s.name).join(' + '),
       totalPrice: selectedSrvs.reduce((acc, s) => acc + Number(s.price), 0),
