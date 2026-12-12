@@ -17,7 +17,7 @@
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     body { margin: 0; padding: 14px 14px 90px; background: var(--bg); color: var(--text); }
-    
+
     /* Анімація завантаження (Барбер-поул) */
     #loader {
       display: flex;
@@ -175,7 +175,7 @@
 <!-- ІНТЕРФЕЙС ПЕРСОНАЛУ (МАЙСТЕР / АДМІН) -->
 <div id="staffView" style="display:none;">
   <div class="badge" id="roleBadge"></div>
-  
+
   <button class="btn-block" id="btnToggleManual" onclick="toggleManualForm()" style="margin-top:0; margin-bottom:10px;">
     ➕ Записати клієнта по телефону
   </button>
@@ -201,7 +201,7 @@
     <div id="photoEditorBox" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; margin-top:8px;">
       <h2 style="margin-top:0;">Живе прев'ю картки майстра</h2>
       <select id="editPhotoMasterSelect" onchange="loadPhotoEditorMaster()" style="background:var(--bg);"></select>
-      
+
       <div style="max-width: 175px; margin: 12px auto 16px;">
         <div class="master-card" style="background:var(--bg); box-shadow: 0 4px 12px rgba(0,0,0,0.08); pointer-events:none;">
           <div class="master-photo-wrap">
@@ -272,10 +272,29 @@
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
 
+  // Повертає послуги, доступні для конкретного об'єкта майстра
+  function getServicesForMaster(master) {
+    const allServices = appData?.services || [];
+    if (!master) return allServices;
+
+    const masterKey = String(master.key || master.tgId || master.id || '').trim();
+    return allServices.filter(srv => {
+      if (srv.forAllMasters !== false && (!Array.isArray(srv.allowedMasterIds) || srv.allowedMasterIds.length === 0)) {
+        return true;
+      }
+      if (srv.forAllMasters === true) return true;
+
+      const allowed = Array.isArray(srv.allowedMasterIds)
+        ? srv.allowedMasterIds.map(id => String(id).trim()).filter(Boolean)
+        : [];
+      return Boolean(masterKey && allowed.includes(masterKey));
+    });
+  }
+
   function formatPhoneInput(input) {
     input.classList.remove('invalid');
     let digits = input.value.replace(/\D/g, '');
-    
+
     if (!digits || digits === '3' || digits === '38') {
       input.value = '';
       return;
@@ -411,6 +430,7 @@
         setupClientView();
       } else {
         renderMasters();
+        renderServices();
         renderTimes();
         renderMyBookings();
       }
@@ -459,7 +479,7 @@
 
   function setupClientView() {
     document.getElementById('clientView').style.display = 'block';
-    state.master = appData.masters[0];
+    state.master = appData.masters[0] || null;
     renderMasters();
     renderServices();
     renderDates('clientDatesList', true);
@@ -477,7 +497,7 @@
 
   function renderMasters() {
     document.getElementById('mastersList').innerHTML = appData.masters.map(m => `
-      <div class="master-card ${state.master.id === m.id ? 'active' : ''}" onclick="selectMaster('${m.id}')">
+      <div class="master-card ${state.master && state.master.id === m.id ? 'active' : ''}" onclick="selectMaster('${m.id}')">
         <div class="master-photo-wrap">
           <img src="${m.photo}" style="${parsePhotoStyle(m.photoPos)}" alt="${m.name}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2563eb&color=fff&size=200'">
         </div>
@@ -488,16 +508,32 @@
   }
 
   function selectMaster(id) {
-    state.master = appData.masters.find(m => m.id === id);
+    state.master = appData.masters.find(m => String(m.id) === String(id)) || null;
     state.time = null;
+
+    const allowedIds = new Set(getServicesForMaster(state.master).map(s => String(s.id)));
+    for (const srvId of Array.from(state.selectedServices)) {
+      if (!allowedIds.has(String(srvId))) {
+        state.selectedServices.delete(srvId);
+      }
+    }
+
     renderMasters();
+    renderServices();
     renderTimes();
     updateMainButton();
   }
 
   function renderServices() {
     const step = Number(appData.config.slotStep);
-    document.getElementById('servicesList').innerHTML = appData.services.map(s => `
+    const availableServices = getServicesForMaster(state.master);
+
+    if (!availableServices.length) {
+      document.getElementById('servicesList').innerHTML = '<div style="color:var(--hint); padding: 6px 0;">Для цього майстра наразі немає доступних послуг.</div>';
+      return;
+    }
+
+    document.getElementById('servicesList').innerHTML = availableServices.map(s => `
       <div class="service-item ${state.selectedServices.has(s.id) ? 'active' : ''}" onclick="toggleService('${s.id}')">
         <div>
           <div class="srv-title">${s.name}</div>
@@ -509,6 +545,9 @@
   }
 
   function toggleService(id) {
+    const availableIds = new Set(getServicesForMaster(state.master).map(s => String(s.id)));
+    if (!availableIds.has(String(id))) return;
+
     if (state.selectedServices.has(id)) state.selectedServices.delete(id);
     else state.selectedServices.add(id);
     state.time = null;
@@ -543,7 +582,7 @@
     } else {
       state.staffDate = d;
       renderDates('staffDatesList', false);
-      
+
       const manDate = document.getElementById('manDateSelect');
       if (manDate) {
         manDate.value = d;
@@ -554,12 +593,13 @@
 
   function renderTimes() {
     const grid = document.getElementById('timesGrid');
-    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
+    const availableServices = getServicesForMaster(state.master);
+    const selectedSrvs = availableServices.filter(s => state.selectedServices.has(s.id));
     const slotsNeeded = selectedSrvs.reduce((acc, s) => acc + Number(s.slots), 0) || 1;
 
     const busySet = new Set(
       appData.bookings
-        .filter(b => b.date === state.date && b.master === state.master.name)
+        .filter(b => b.date === state.date && state.master && b.master === state.master.name)
         .map(b => b.time)
     );
 
@@ -618,8 +658,9 @@
   }
 
   function updateMainButton() {
-    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
-    if (selectedSrvs.length > 0 && state.time) {
+    const availableServices = getServicesForMaster(state.master);
+    const selectedSrvs = availableServices.filter(s => state.selectedServices.has(s.id));
+    if (selectedSrvs.length > 0 && state.time && state.master) {
       const total = selectedSrvs.reduce((acc, s) => acc + Number(s.price), 0);
       tg.MainButton.setText(`ЗАПИСАТИСЯ • ${total} ГРН`);
       tg.MainButton.show();
@@ -649,7 +690,8 @@
     phoneInput.classList.remove('invalid');
 
     tg.MainButton.showProgress();
-    const selectedSrvs = appData.services.filter(s => state.selectedServices.has(s.id));
+    const availableServices = getServicesForMaster(state.master);
+    const selectedSrvs = availableServices.filter(s => state.selectedServices.has(s.id));
     const payload = {
       action: 'book',
       masterName: state.master.name,
@@ -915,7 +957,7 @@
       ? document.getElementById('blockMasterSelect').value
       : appData.currentMasterName;
 
-    const tempRowNum = Date.now(); 
+    const tempRowNum = Date.now();
     appData.bookings.push({
       rowNum: tempRowNum,
       date: state.staffDate,
@@ -946,7 +988,7 @@
       })
     });
     const result = await res.json();
-    
+
     if (result.status === 'ok' && result.rowNum) {
       const item = appData.bookings.find(b => b.rowNum === tempRowNum);
       if (item) item.rowNum = result.rowNum;
@@ -990,7 +1032,24 @@
       if (state.staffDate) {
         dSelect.value = state.staffDate;
       }
+      refreshManualServices();
       updateManualTimes();
+    }
+  }
+
+  function refreshManualServices() {
+    const masterName = document.getElementById('manMasterSelect').value;
+    const masterObj = (appData.masters || []).find(m => m.name === masterName) || null;
+    const availableServices = getServicesForMaster(masterObj);
+    const sSelect = document.getElementById('manServiceSelect');
+    const prevVal = sSelect.value;
+
+    sSelect.innerHTML = availableServices
+      .map(s => `<option value="${s.id}">${s.name} (${s.price} грн)</option>`)
+      .join('');
+
+    if (prevVal && availableServices.some(s => String(s.id) === String(prevVal))) {
+      sSelect.value = prevVal;
     }
   }
 
@@ -998,17 +1057,17 @@
     const mSelect = document.getElementById('manMasterSelect');
     if (appData.role === 'admin') {
       mSelect.innerHTML = appData.masters.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
-      mSelect.onchange = updateManualTimes;
+      mSelect.onchange = () => {
+        refreshManualServices();
+        updateManualTimes();
+      };
     } else {
       mSelect.innerHTML = `<option value="${appData.currentMasterName}">${appData.currentMasterName}</option>`;
       mSelect.style.display = 'none';
     }
 
-    const sSelect = document.getElementById('manServiceSelect');
-    sSelect.innerHTML = appData.services
-      .map(s => `<option value="${s.id}">${s.name} (${s.price} грн)</option>`)
-      .join('');
-    sSelect.onchange = updateManualTimes;
+    refreshManualServices();
+    document.getElementById('manServiceSelect').onchange = updateManualTimes;
 
     const dSelect = document.getElementById('manDateSelect');
     dSelect.innerHTML = getDatesList(true)
@@ -1016,15 +1075,17 @@
       .join('');
     dSelect.onchange = updateManualTimes;
     dSelect.oninput = updateManualTimes;
-    
+
     updateManualTimes();
   }
 
   function updateManualTimes() {
     const masterName = document.getElementById('manMasterSelect').value;
+    const masterObj = (appData.masters || []).find(m => m.name === masterName) || null;
+    const availableServices = getServicesForMaster(masterObj);
     const dateStr = String(document.getElementById('manDateSelect').value).trim();
     const srvId = document.getElementById('manServiceSelect').value;
-    const srv = appData.services.find(s => s.id === srvId);
+    const srv = availableServices.find(s => String(s.id) === String(srvId)) || (appData.services || []).find(s => String(s.id) === String(srvId));
     const slotsNeeded = srv ? Number(srv.slots) : 1;
 
     const busySet = new Set(
@@ -1065,13 +1126,19 @@
 
   async function submitManualBooking() {
     const masterName = document.getElementById('manMasterSelect').value;
+    const masterObj = (appData.masters || []).find(m => m.name === masterName) || null;
+    const availableServices = getServicesForMaster(masterObj);
     const date = document.getElementById('manDateSelect').value;
     const time = document.getElementById('manTimeSelect').value;
     const srvId = document.getElementById('manServiceSelect').value;
-    const srv = appData.services.find(s => s.id === srvId);
+    const srv = availableServices.find(s => String(s.id) === String(srvId));
     const clientName = document.getElementById('manClientName').value.trim();
     const rawPhone = document.getElementById('manClientPhone').value.trim();
 
+    if (!srv) {
+      tg.showAlert('Оберіть доступну послугу для майстра.');
+      return;
+    }
     if (!time) {
       tg.showAlert('Немає вільного часу на цю дату.');
       return;
