@@ -1374,7 +1374,7 @@
     }
   }
 
-  function renderStaffSchedule() {
+ function renderStaffSchedule() {
     const list = document.getElementById('staffScheduleList');
     const selectedMaster = appData.role === 'admin'
       ? document.getElementById('masterFilterSelect').value
@@ -1385,7 +1385,12 @@
     }
 
     const rawDay = appData.bookings
-      .filter(b => b.date === state.staffDate && !b.isContinuation && (selectedMaster === 'ALL' || b.master === selectedMaster))
+      .filter(b => {
+        if (b.date !== state.staffDate || b.isContinuation) return false;
+        if (selectedMaster !== 'ALL' && b.master !== selectedMaster) return false;
+        if (b.clientName === 'Персонал' && !isActiveBooking(b)) return false;
+        return true;
+      })
       .sort((a, b) => a.time.localeCompare(b.time));
 
     const grouped = [];
