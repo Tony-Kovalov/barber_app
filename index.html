@@ -14,6 +14,8 @@
       --btn: var(--tg-theme-button-color, #2563eb);
       --btn-text: var(--tg-theme-button-text-color, #ffffff);
       --danger: #ef4444;
+      --success: #16a34a;
+      --warning: #d97706;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     body { margin: 0; padding: 14px 14px 90px; background: var(--bg); color: var(--text); }
@@ -144,8 +146,13 @@
 
     /* Картки записів */
     .booking-card { background: var(--sec-bg); border-radius: 14px; padding: 14px; margin-bottom: 10px; border-left: 4px solid var(--btn); }
+    .booking-card.status-done { border-left-color: var(--success); opacity: 0.85; }
+    .booking-card.status-noshow { border-left-color: var(--warning); opacity: 0.85; }
+    .booking-card.status-cancelled { border-left-color: var(--danger); opacity: 0.7; }
     .booking-top { display: flex; justify-content: space-between; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
     .booking-detail { font-size: 13px; color: var(--hint); margin-bottom: 4px; }
+    .status-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .status-select { flex: 1; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(120,120,120,0.3); background: var(--bg); color: var(--text); font-size: 13px; font-weight: 600; margin-bottom: 0; }
     .btn-cancel { margin-top: 8px; padding: 8px 12px; border: none; border-radius: 8px; background: rgba(239, 68, 68, 0.15); color: var(--danger); font-weight: 600; font-size: 13px; cursor: pointer; }
     .btn-block { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--btn); color: var(--btn-text); font-weight: 600; font-size: 14px; margin-top: 10px; cursor: pointer; }
 
@@ -328,6 +335,10 @@
   };
 
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
+
+  function isActiveBooking(b) {
+    return (b.status || 'Активний') === 'Активний';
+  }
 
   function getServicesForMaster(master) {
     const allServices = appData?.services || [];
@@ -520,7 +531,6 @@
     };
   }
 
-  // Бронювання на 2 тижні вперед (14 днів)
   function getDatesList(includeToday, master = null) {
     const days = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
     const result = [];
@@ -568,7 +578,7 @@
   }
 
   function getCacheKey() {
-    return `barber_cache_v3_${userId || 'guest'}_${requestedMode || 'default'}`;
+    return `barber_cache_v4_${userId || 'guest'}_${requestedMode || 'default'}`;
   }
 
   function renderOrRefreshApp() {
@@ -799,7 +809,7 @@
 
     const busySet = new Set(
       appData.bookings
-        .filter(b => b.date === activeDate && b.master === state.master.name)
+        .filter(b => isActiveBooking(b) && b.date === activeDate && b.master === state.master.name)
         .map(b => b.time)
     );
 
@@ -838,7 +848,7 @@
   }
 
   function renderMyBookings() {
-    const mine = appData.bookings.filter(b => b.isMine && !b.isContinuation);
+    const mine = appData.bookings.filter(b => isActiveBooking(b) && b.isMine && !b.isContinuation);
     const list = document.getElementById('myBookingsList');
     if (mine.length === 0) {
       list.innerHTML = '<div style="color:var(--hint);">У вас немає активних записів.</div>';
@@ -1156,6 +1166,45 @@
     }
   }
 
+  function getStatusCardClass(status) {
+    if (status === 'Завершено') return 'status-done';
+    if (status === "Не з'явився") return 'status-noshow';
+    if (status === 'Скасовано') return 'status-cancelled';
+    return '';
+  }
+
+  async function changeBookingStatus(rowNum, nextStatus) {
+    const target = appData.bookings.find(b => Number(b.rowNum) === Number(rowNum));
+    if (target) {
+      target.status = nextStatus;
+    }
+
+    // Якщо є сусідні рядки продовження того ж запису, оновлюємо їх теж
+    if (target) {
+      const idx = appData.bookings.indexOf(target);
+      for (let i = idx + 1; i < appData.bookings.length; i++) {
+        const nextB = appData.bookings[i];
+        if (nextB.master === target.master && nextB.date === target.date && nextB.isContinuation) {
+          nextB.status = nextStatus;
+        } else {
+          break;
+        }
+      }
+    }
+
+    localStorage.setItem(getCacheKey(), JSON.stringify(appData));
+    renderStaffSchedule();
+
+    try {
+      await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'setStatus', rowNum, status: nextStatus })
+      });
+    } catch (err) {
+      tg.showAlert('Помилка оновлення статусу: ' + err.message);
+    }
+  }
+
   function renderStaffSchedule() {
     const list = document.getElementById('staffScheduleList');
     const selectedMaster = appData.role === 'admin'
@@ -1174,7 +1223,7 @@
     const step = Number(appData.config.slotStep);
 
     rawDay.forEach(b => {
-      const isBreak = b.clientName === 'Персонал';
+      const isBreak = b.clientName === 'Персонал' && isActiveBooking(b);
       const prev = grouped[grouped.length - 1];
 
       if (isBreak && prev && prev.isBreak && prev.master === b.master && prev.nextExpectedTime === b.time) {
@@ -1211,15 +1260,25 @@
           `;
         }
 
+        const curStatus = b.status || 'Активний';
+        const statusOptions = ['Активний', 'Завершено', "Не з'явився", 'Скасовано']
+          .map(st => `<option value="${st}" ${curStatus === st ? 'selected' : ''}>${st}</option>`)
+          .join('');
+
         return `
-          <div class="booking-card">
+          <div class="booking-card ${getStatusCardClass(curStatus)}">
             <div class="booking-top">
               <span>⏰ ${b.time} ${selectedMaster === 'ALL' ? `• ${b.master}` : ''}</span>
               <span>${b.price > 0 ? b.price + ' грн' : ''}</span>
             </div>
             <div class="booking-detail">✂️ <b>${b.services}</b></div>
             <div class="booking-detail">👤 ${b.clientName} ${b.phone ? `(<a href="tel:${b.phone}">${b.phone}</a>)` : ''}</div>
-            <button class="btn-cancel" onclick="cancelBooking(${b.rowNum})">Скасувати / Звільнити</button>
+            <div class="status-row">
+              <span style="font-size:12px; color:var(--hint); font-weight:600;">Статус:</span>
+              <select class="status-select" onchange="changeBookingStatus(${b.rowNum}, this.value)">
+                ${statusOptions}
+              </select>
+            </div>
           </div>
         `;
       }).join('');
@@ -1246,7 +1305,7 @@
       return;
     }
 
-    const dayBookings = appData.bookings.filter(b => b.date === state.staffDate && b.master === targetMasterName);
+    const dayBookings = appData.bookings.filter(b => isActiveBooking(b) && b.date === state.staffDate && b.master === targetMasterName);
     const { todayStr, nowMin } = getKyivClock();
     const isToday = (String(state.staffDate).trim() === todayStr);
 
@@ -1289,6 +1348,7 @@
       price: 0,
       clientName: 'Персонал',
       phone: '',
+      status: 'Активний',
       isContinuation: false
     });
     renderStaffSchedule();
@@ -1334,7 +1394,8 @@
   async function cancelBooking(rowNum) {
     tg.showConfirm('Точно скасувати цей запис?', async (ok) => {
       if (!ok) return;
-      appData.bookings = appData.bookings.filter(b => b.rowNum !== rowNum);
+      const item = appData.bookings.find(b => b.rowNum === rowNum);
+      if (item) item.status = 'Скасовано';
       if (requestedMode === 'client' || appData.role === 'client') renderMyBookings();
       else renderStaffSchedule();
 
@@ -1418,7 +1479,7 @@
 
     const busySet = new Set(
       appData.bookings
-        .filter(b => String(b.date).trim() === dateStr && b.master === masterName)
+        .filter(b => isActiveBooking(b) && String(b.date).trim() === dateStr && b.master === masterName)
         .map(b => b.time)
     );
 
@@ -1502,6 +1563,7 @@
         price: srv.price,
         clientName,
         phone,
+        status: 'Активний',
         isContinuation: j > 0
       });
     }
