@@ -687,7 +687,7 @@
   }
 
   function getCacheKey() {
-    return `barber_cache_v4_${userId || 'guest'}_${requestedMode || 'default'}`;
+    return `barber_cache_v5_${userId || 'guest'}_${requestedMode || 'default'}`;
   }
 
   function renderOrRefreshApp() {
@@ -740,7 +740,7 @@
     } catch (e) {}
 
     try {
-      const res = await fetch(`${API_URL}?userId=${userId}&mode=${encodeURIComponent(requestedMode)}&t=${Date.now()}`);
+      const res = await fetch(`${API_URL}?userId=${encodeURIComponent(userId)}&mode=${encodeURIComponent(requestedMode)}&t=${Date.now()}`);
       const freshData = await res.json();
 
       appData = freshData;
@@ -818,7 +818,7 @@
   }
 
   function renderServices() {
-    const step = Number(appData.config.slotStep);
+    const step = Number(appData.config.slotStep) || 30;
     const availableServices = getServicesForMaster(state.master);
 
     if (!availableServices.length) {
@@ -1017,6 +1017,7 @@
     const selectedSrvs = availableServices.filter(s => state.selectedServices.has(s.id));
     const payload = {
       action: 'book',
+      isBlock: false,
       masterName: state.master.name,
       date: bookingDate,
       time: state.time,
@@ -1291,7 +1292,6 @@
     const target = appData.bookings.find(b => Number(b.rowNum) === Number(rowNum));
     const prevStatus = target ? (target.status || 'Активний') : 'Активний';
 
-    // Повертаємо селект до попереднього статусу, поки майстер не підтвердить кодом
     selectEl.value = prevStatus;
 
     if (!target || nextStatus === prevStatus) return;
@@ -1395,7 +1395,7 @@
     }
   }
 
- function renderStaffSchedule() {
+  function renderStaffSchedule() {
     const list = document.getElementById('staffScheduleList');
     const selectedMaster = appData.role === 'admin'
       ? document.getElementById('masterFilterSelect').value
@@ -1415,7 +1415,7 @@
       .sort((a, b) => a.time.localeCompare(b.time));
 
     const grouped = [];
-    const step = Number(appData.config.slotStep);
+    const step = Number(appData.config.slotStep) || 30;
 
     rawDay.forEach(b => {
       const isBreak = b.clientName === 'Персонал' && isActiveBooking(b);
@@ -1741,8 +1741,8 @@
       phone = phoneCheck.clean;
     }
 
-    const step = Number(appData.config.slotStep);
-    const slotsCount = Number(srv.slots);
+    const step = Number(appData.config.slotStep) || 30;
+    const slotsCount = Number(srv.slots) || 1;
     const [hh, mm] = time.split(':').map(Number);
     const baseMin = hh * 60 + mm;
 
@@ -1773,7 +1773,7 @@
       method: 'POST',
       body: JSON.stringify({
         action: 'book',
-        isBlock: true,
+        isBlock: false,
         masterName,
         date,
         time,
