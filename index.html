@@ -687,7 +687,23 @@
   }
 
   function getCacheKey() {
-    return `barber_cache_v5_${userId || 'guest'}_${requestedMode || 'default'}`;
+    return `barber_cache_v6_${userId || 'guest'}_${requestedMode || 'default'}`;
+  }
+
+  function isPastBooking(b) {
+    const bKey = dateStrToKey(b.date);
+    const clock = getKyivClock();
+    const todayKey = clock.year * 10000 + (clock.month + 1) * 100 + clock.day;
+    if (bKey === null) return false;
+    if (bKey < todayKey) return true;
+
+    if (bKey === todayKey && b.time) {
+      const [hh, mm] = String(b.time).split(':').map(Number);
+      if (Number.isFinite(hh) && Number.isFinite(mm)) {
+        return (hh * 60 + mm) < clock.nowMin;
+      }
+    }
+    return false;
   }
 
   function renderOrRefreshApp() {
@@ -957,7 +973,9 @@
   }
 
   function renderMyBookings() {
-    const mine = appData.bookings.filter(b => isActiveBooking(b) && b.isMine && !b.isContinuation);
+    const mine = appData.bookings.filter(
+      b => isActiveBooking(b) && b.isMine && !b.isContinuation && !isPastBooking(b)
+    );
     const list = document.getElementById('myBookingsList');
     if (mine.length === 0) {
       list.innerHTML = '<div style="color:var(--hint);">У вас немає активних записів.</div>';
