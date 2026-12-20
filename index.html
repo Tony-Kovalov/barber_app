@@ -7,49 +7,40 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      --bg: #f5f6f8;
-      --sec-bg: #ffffff;
-      --text: #1e2933;
-      --hint: #647483;
-      --btn: #5d7e96;
-      --accent: #c29b52;
+      --bg: #f6f4f0;
+      --sec-bg: #ebe6de;
+      --text: #1c1917;
+      --hint: #6b645c;
+      --btn: #b87a3d;
       --btn-text: #ffffff;
-      --border: rgba(93, 126, 150, 0.22);
-      --card-shadow: 0 4px 16px rgba(30, 41, 51, 0.06);
-      --danger: #c62828;
-      --success: #2e7d5b;
-      --warning: #b5832a;
+      --border: rgba(28, 25, 23, 0.12);
+      --card-shadow: 0 2px 8px rgba(28, 25, 23, 0.06);
+      --danger: #dc2626;
+      --success: #15803d;
+      --warning: #b45309;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0f171f;
-        --sec-bg: #18242f;
-        --text: #eef2f6;
-        --hint: #96a8b8;
-        --btn: #6f94ae;
-        --accent: #d4af6a;
-        --btn-text: #0f171f;
-        --border: rgba(212, 175, 106, 0.22);
-        --card-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
-        --danger: #ef6b6b;
-        --success: #5bc496;
-        --warning: #e0b768;
+        --bg: #141312;
+        --sec-bg: #201e1c;
+        --text: #f3efe9;
+        --hint: #a39b91;
+        --btn: #c88a4b;
+        --btn-text: #141312;
+        --border: rgba(243, 239, 233, 0.12);
+        --card-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+        --danger: #f87171;
+        --success: #4ade80;
+        --warning: #fbbf24;
       }
     }
 
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
-    html, body {
-      margin: 0;
-      min-height: 100vh;
-      background: var(--bg);
-      color: var(--text);
-    }
-    body {
-      padding: 14px 14px calc(90px + env(safe-area-inset-bottom));
-    }
+    html, body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); }
+    body { padding: 14px 14px calc(90px + env(safe-area-inset-bottom)); }
 
-    /* Анімація завантаження (Барбер-поул у палітрі салону) */
+    /* Анімація завантаження (Барбер-поул у теплій палітрі) */
     #loader {
       display: flex;
       flex-direction: column;
@@ -68,8 +59,8 @@
     .pole-cap {
       width: 38px;
       height: 12px;
-      background: linear-gradient(90deg, #9a793c, #f4e3be, #8b6a32);
-      border: 2px solid #5d7e96;
+      background: linear-gradient(90deg, #78716c, #e7e5e4, #57534e);
+      border: 2px solid var(--text);
       border-radius: 8px 8px 2px 2px;
     }
     .pole-cap.bottom {
@@ -78,22 +69,22 @@
     .barber-pole {
       width: 30px;
       height: 82px;
-      border-left: 2.5px solid #5d7e96;
-      border-right: 2.5px solid #5d7e96;
+      border-left: 2.5px solid var(--text);
+      border-right: 2.5px solid var(--text);
       background: repeating-linear-gradient(
         -45deg,
-        #5d7e96 0px,
-        #5d7e96 10px,
-        #f7f8fa 10px,
-        #f7f8fa 20px,
-        #c29b52 20px,
-        #c29b52 30px,
-        #f7f8fa 30px,
-        #f7f8fa 40px
+        #c88a4b 0px,
+        #c88a4b 10px,
+        #f5f2ec 10px,
+        #f5f2ec 20px,
+        #3f3a36 20px,
+        #3f3a36 30px,
+        #f5f2ec 30px,
+        #f5f2ec 40px
       );
       background-size: 56px 56px;
       animation: spinPole 0.85s linear infinite;
-      box-shadow: inset 4px 0 6px rgba(255,255,255,0.45), inset -4px 0 6px rgba(15,23,31,0.25);
+      box-shadow: inset 4px 0 6px rgba(255,255,255,0.35), inset -4px 0 6px rgba(0,0,0,0.28);
     }
     @keyframes spinPole {
       0% { background-position: 0 0; }
@@ -113,77 +104,28 @@
     }
 
     /* Верхні вкладки клієнта */
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
-      background: var(--sec-bg);
-      padding: 4px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-      box-shadow: var(--card-shadow);
-    }
-    .tab { flex: 1; text-align: center; padding: 10px; border-radius: 10px; font-weight: 600; font-size: 14px; cursor: pointer; color: var(--hint); }
-    .tab.active {
-      background: linear-gradient(135deg, var(--btn), #4b6980);
-      color: #ffffff;
-      box-shadow: 0 2px 8px rgba(93, 126, 150, 0.25);
-    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; background: var(--sec-bg); padding: 4px; border-radius: 12px; border: 1px solid var(--border); }
+    .tab { flex: 1; text-align: center; padding: 10px; border-radius: 9px; font-weight: 600; font-size: 14px; cursor: pointer; color: var(--hint); }
+    .tab.active { background: var(--bg); color: var(--text); box-shadow: var(--card-shadow); }
 
-    h2 { font-size: 12px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--hint); }
-    .badge {
-      display: inline-block;
-      padding: 6px 12px;
-      border-radius: 10px;
-      font-size: 12px;
-      font-weight: 700;
-      background: linear-gradient(135deg, var(--btn), #47647a);
-      color: #ffffff;
-      border: 1px solid rgba(212, 175, 106, 0.45);
-      margin-bottom: 10px;
-    }
+    h2 { font-size: 13px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--hint); }
+    .badge { display: inline-block; padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 700; background: var(--btn); color: var(--btn-text); margin-bottom: 10px; }
 
     /* Майстри та послуги */
     .dates { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
     .masters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-    .master-card {
-      background: var(--sec-bg);
-      border-radius: 16px;
-      padding: 0 0 12px 0;
-      overflow: hidden;
-      text-align: center;
-      border: 1.5px solid var(--border);
-      box-shadow: var(--card-shadow);
-      cursor: pointer;
-    }
-    .master-card.active {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
-    }
-    .master-photo-wrap { width: 100%; height: 140px; overflow: hidden; margin-bottom: 10px; background: rgba(93,126,150,0.14); }
+    .master-card { background: var(--sec-bg); border-radius: 16px; padding: 0 0 12px 0; overflow: hidden; text-align: center; border: 2px solid transparent; box-shadow: var(--card-shadow); cursor: pointer; }
+    .master-card.active { border-color: var(--btn); }
+    .master-photo-wrap { width: 100%; height: 140px; overflow: hidden; margin-bottom: 10px; background: rgba(120,113,108,0.16); }
     .master-photo-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; display: block; transition: transform 0.08s ease-out; }
     .master-name { font-weight: 700; font-size: 15px; padding: 0 8px; }
     .master-role { font-size: 12px; color: var(--hint); padding: 2px 8px 0; }
 
-    .service-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: var(--sec-bg);
-      padding: 12px 14px;
-      border-radius: 14px;
-      margin-bottom: 8px;
-      border: 1.5px solid var(--border);
-      box-shadow: var(--card-shadow);
-      cursor: pointer;
-    }
-    .service-item.active {
-      border-color: var(--accent);
-      background: linear-gradient(90deg, rgba(194, 155, 82, 0.10), var(--sec-bg));
-    }
+    .service-item { display: flex; justify-content: space-between; align-items: center; background: var(--sec-bg); padding: 12px 14px; border-radius: 12px; margin-bottom: 8px; border: 2px solid transparent; box-shadow: var(--card-shadow); cursor: pointer; }
+    .service-item.active { border-color: var(--btn); }
     .srv-title { font-weight: 600; font-size: 15px; }
     .srv-meta { font-size: 12px; color: var(--hint); margin-top: 2px; }
-    .srv-price { font-weight: 700; color: var(--accent); }
+    .srv-price { font-weight: 700; color: var(--btn); }
 
     /* Календарна картка дати з днем тижня зверху */
     .date-chip {
@@ -196,7 +138,7 @@
       padding: 9px 10px;
       background: var(--sec-bg);
       border-radius: 12px;
-      border: 1.5px solid var(--border);
+      border: 2px solid transparent;
       cursor: pointer;
     }
     .date-chip .date-wd {
@@ -210,86 +152,44 @@
       font-weight: 700;
     }
     .date-chip.active {
-      background: linear-gradient(135deg, var(--btn), #4b6980);
-      border-color: var(--accent);
-      color: #ffffff;
+      background: var(--btn);
+      color: var(--btn-text);
     }
     .date-chip.active .date-wd {
       opacity: 0.95;
     }
 
     .times-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .time-slot {
-      padding: 10px 0;
-      text-align: center;
-      background: var(--sec-bg);
-      border-radius: 10px;
-      font-size: 14px;
-      font-weight: 600;
-      border: 1.5px solid var(--border);
-      cursor: pointer;
-    }
-    .time-slot.active {
-      background: linear-gradient(135deg, var(--btn), #4b6980);
-      border-color: var(--accent);
-      color: #ffffff;
-    }
-    .time-slot.busy { text-decoration: line-through; opacity: 0.42; pointer-events: none; background: transparent; border: 1px dashed var(--hint); }
+    .time-slot { padding: 10px 0; text-align: center; background: var(--sec-bg); border-radius: 10px; font-size: 14px; font-weight: 600; border: 2px solid transparent; cursor: pointer; }
+    .time-slot.active { background: var(--btn); color: var(--btn-text); }
+    .time-slot.busy { text-decoration: line-through; opacity: 0.4; pointer-events: none; background: transparent; border: 1px dashed var(--hint); }
 
     /* Картки записів */
-    .booking-card {
-      background: var(--sec-bg);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 10px;
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--accent);
-      box-shadow: var(--card-shadow);
-    }
-    .booking-card.status-done { border-left-color: var(--success); opacity: 0.92; }
-    .booking-card.status-noshow { border-left-color: var(--warning); opacity: 0.92; }
-    .booking-card.status-cancelled { border-left-color: var(--danger); opacity: 0.76; }
+    .booking-card { background: var(--sec-bg); border-radius: 14px; padding: 14px; margin-bottom: 10px; border-left: 4px solid var(--btn); box-shadow: var(--card-shadow); }
+    .booking-card.status-done { border-left-color: var(--success); opacity: 0.88; }
+    .booking-card.status-noshow { border-left-color: var(--warning); opacity: 0.88; }
+    .booking-card.status-cancelled { border-left-color: var(--danger); opacity: 0.72; }
     .booking-top { display: flex; justify-content: space-between; font-weight: 700; font-size: 15px; margin-bottom: 6px; }
     .booking-detail { font-size: 13px; color: var(--hint); margin-bottom: 4px; }
     .status-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
     .status-select { flex: 1; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; font-weight: 600; margin-bottom: 0; }
-    .btn-cancel { margin-top: 8px; padding: 8px 12px; border: none; border-radius: 8px; background: rgba(198, 40, 40, 0.14); color: var(--danger); font-weight: 600; font-size: 13px; cursor: pointer; }
-    .btn-block {
-      width: 100%;
-      padding: 12px;
-      border: 1px solid rgba(212, 175, 106, 0.35);
-      border-radius: 12px;
-      background: linear-gradient(135deg, var(--btn), #4b6980);
-      color: #ffffff;
-      font-weight: 700;
-      font-size: 14px;
-      margin-top: 10px;
-      cursor: pointer;
-    }
+    .btn-cancel { margin-top: 8px; padding: 8px 12px; border: none; border-radius: 8px; background: rgba(220, 38, 38, 0.14); color: var(--danger); font-weight: 600; font-size: 13px; cursor: pointer; }
+    .btn-block { width: 100%; padding: 12px; border: none; border-radius: 12px; background: var(--btn); color: var(--btn-text); font-weight: 700; font-size: 14px; margin-top: 10px; cursor: pointer; }
     .btn-block:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    input[type="text"], input[type="tel"], input[type="date"], input[type="number"], select {
-      width: 100%;
-      padding: 13px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--sec-bg);
-      color: var(--text);
-      font-size: 15px;
-      margin-bottom: 10px;
-    }
+    input[type="text"], input[type="tel"], input[type="date"], input[type="number"], select { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid var(--border); background: var(--sec-bg); color: var(--text); font-size: 15px; margin-bottom: 10px; }
     input.invalid { border-color: var(--danger); }
 
     /* Повзунки редактора фото */
     .slider-row { margin-bottom: 10px; }
     .slider-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--hint); margin-bottom: 4px; font-weight: 600; }
-    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    input[type="range"] { width: 100%; accent-color: var(--btn); cursor: pointer; }
 
     /* Модальне вікно підтвердження зміни статусу (4-значний код) */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(15, 23, 31, 0.65);
+      background: rgba(0, 0, 0, 0.6);
       display: none;
       align-items: center;
       justify-content: center;
@@ -299,12 +199,12 @@
     .modal-box {
       width: 100%;
       max-width: 340px;
-      background: var(--sec-bg);
+      background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 18px;
       padding: 18px;
-      box-shadow: 0 14px 34px rgba(15, 23, 31, 0.35);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
       text-align: center;
     }
     .modal-title {
@@ -322,9 +222,8 @@
       display: inline-block;
       padding: 10px 22px;
       border-radius: 12px;
-      background: var(--bg);
-      border: 1px solid var(--accent);
-      color: var(--accent);
+      background: var(--sec-bg);
+      border: 1px solid var(--border);
       font-size: 26px;
       font-weight: 800;
       letter-spacing: 8px;
@@ -402,7 +301,7 @@
     ➕ Записати клієнта по телефону
   </button>
 
-  <div id="manualBookForm" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; border:1px solid var(--border); margin-bottom:14px;">
+  <div id="manualBookForm" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; margin-bottom:14px;">
     <h2 style="margin-top:0;">Новий запис (по телефону)</h2>
     <select id="manMasterSelect"></select>
     <select id="manServiceSelect"></select>
@@ -417,10 +316,10 @@
 
   <!-- Планування відпустки для майстра / адміна -->
   <div id="vacationWrap" style="margin-bottom:14px;">
-    <button class="btn-block" id="btnToggleVacation" onclick="toggleVacationBox()" style="margin-top:0; background:var(--sec-bg); color:var(--text); border:1px solid var(--border);">
+    <button class="btn-block" id="btnToggleVacation" onclick="toggleVacationBox()" style="margin-top:0; background:var(--sec-bg); color:var(--text); border:1px solid rgba(120,120,120,0.3);">
       🌴 Відпустка майстра
     </button>
-    <div id="vacationBox" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; border:1px solid var(--border); margin-top:8px;">
+    <div id="vacationBox" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; margin-top:8px;">
       <h2 style="margin-top:0;">Запланувати період відпустки</h2>
       <div id="vacationMasterSelectWrap" style="display:none;">
         <select id="vacMasterSelect" onchange="loadVacationForMaster()" style="background:var(--bg);"></select>
@@ -437,7 +336,7 @@
         </div>
       </div>
       <div style="display:flex; gap:8px;">
-        <button class="btn-block" id="btnClearVacation" onclick="clearVacation()" style="background:var(--bg); color:var(--text); border:1px solid var(--border); margin-top:0;">🗑 Без відпустки</button>
+        <button class="btn-block" id="btnClearVacation" onclick="clearVacation()" style="background:rgba(120,120,120,0.2); color:var(--text); margin-top:0;">🗑 Без відпустки</button>
         <button class="btn-block" id="btnSaveVacation" onclick="saveVacation()" style="margin-top:0;">💾 Зберегти</button>
       </div>
     </div>
@@ -445,10 +344,10 @@
 
   <!-- Редактор кадрування фото доступний тільки адміну -->
   <div id="adminPhotoEditorWrap" style="display:none; margin-bottom:14px;">
-    <button class="btn-block" id="btnTogglePhotoEditor" onclick="togglePhotoEditor()" style="margin-top:0; background:var(--sec-bg); color:var(--text); border:1px solid var(--border);">
+    <button class="btn-block" id="btnTogglePhotoEditor" onclick="togglePhotoEditor()" style="margin-top:0; background:var(--sec-bg); color:var(--text); border:1px solid rgba(120,120,120,0.3);">
       🖼 Налаштувати фото майстрів
     </button>
-    <div id="photoEditorBox" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; border:1px solid var(--border); margin-top:8px;">
+    <div id="photoEditorBox" style="display:none; background:var(--sec-bg); padding:14px; border-radius:14px; margin-top:8px;">
       <h2 style="margin-top:0;">Живе прев'ю картки майстра</h2>
       <select id="editPhotoMasterSelect" onchange="loadPhotoEditorMaster()" style="background:var(--bg);"></select>
 
@@ -478,7 +377,7 @@
       </div>
 
       <div style="display:flex; gap:8px;">
-        <button class="btn-block" onclick="resetPhotoPreview()" style="background:var(--bg); color:var(--text); border:1px solid var(--border);">↺ Скинути</button>
+        <button class="btn-block" onclick="resetPhotoPreview()" style="background:rgba(120,120,120,0.2); color:var(--text);">↺ Скинути</button>
         <button class="btn-block" id="btnSavePhotoPos" onclick="savePhotoPos()">💾 Зберегти</button>
       </div>
     </div>
@@ -514,7 +413,7 @@
     >
     <div class="pin-error" id="statusConfirmError"></div>
     <div class="modal-actions">
-      <button class="btn-block" onclick="closeStatusConfirmModal()" style="background:var(--bg); color:var(--text); border:1px solid var(--border); margin-top:0;">← Назад</button>
+      <button class="btn-block" onclick="closeStatusConfirmModal()" style="background:rgba(120,120,120,0.2); color:var(--text); margin-top:0;">← Назад</button>
       <button class="btn-block" id="btnConfirmStatusChange" onclick="confirmStatusPin()" style="margin-top:0;" disabled>Підтвердити</button>
     </div>
   </div>
@@ -524,29 +423,6 @@
   const API_URL = 'https://script.google.com/macros/s/AKfycbxQOKyo6Qx0hZhJbRcizClKJiLnbaSbl8oB05rnB0890vqky4EGOdtJCFLFKNS8WXvT/exec';
   const tg = window.Telegram.WebApp;
   tg.expand();
-
-  function syncTelegramTheme() {
-    const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const bgColor = isDark ? '#0f171f' : '#f5f6f8';
-    const btnColor = isDark ? '#6f94ae' : '#5d7e96';
-
-    try {
-      if (tg.setBackgroundColor) tg.setBackgroundColor(bgColor);
-      if (tg.setHeaderColor) tg.setHeaderColor(bgColor);
-      if (tg.setBottomBarColor) tg.setBottomBarColor(bgColor);
-      if (tg.MainButton) {
-        tg.MainButton.setParams({
-          color: btnColor,
-          text_color: '#ffffff'
-        });
-      }
-    } catch (e) {}
-  }
-
-  syncTelegramTheme();
-  if (window.matchMedia) {
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTelegramTheme);
-  }
 
   const user = tg.initDataUnsafe?.user || {};
   const userId = user.id ? String(user.id) : '';
@@ -924,7 +800,7 @@
     document.getElementById('mastersList').innerHTML = appData.masters.map(m => `
       <div class="master-card ${state.master && state.master.id === m.id ? 'active' : ''}" onclick="selectMaster('${m.id}')">
         <div class="master-photo-wrap">
-          <img src="${m.photo}" style="${parsePhotoStyle(m.photoPos)}" alt="${m.name}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=5d7e96&color=fff&size=200'">
+          <img src="${m.photo}" style="${parsePhotoStyle(m.photoPos)}" alt="${m.name}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2563eb&color=fff&size=200'">
         </div>
         <div class="master-name">${m.name}</div>
         <div class="master-role">${m.role}</div>
@@ -1337,7 +1213,7 @@
 
     const previewImg = document.getElementById('previewMasterImg');
     previewImg.onerror = () => {
-      previewImg.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=5d7e96&color=fff&size=200`;
+      previewImg.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2563eb&color=fff&size=200`;
     };
     previewImg.src = m.photo;
     document.getElementById('previewMasterName').innerText = m.name;
