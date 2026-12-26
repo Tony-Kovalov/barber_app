@@ -443,7 +443,15 @@
   if (user.first_name) document.getElementById('clientName').value = user.first_name;
 
   function isActiveBooking(b) {
-    return (b.status || 'Активний') === 'Активний';
+    return getEffectiveBookingStatus(b) === 'Активний';
+  }
+
+  function getEffectiveBookingStatus(b) {
+    const rawStatus = String(b.status || 'Активний').trim() || 'Активний';
+    if (rawStatus === 'Активний' && isPastBooking(b)) {
+      return 'Завершено';
+    }
+    return rawStatus;
   }
 
   function getServicesForMaster(master) {
@@ -1302,7 +1310,7 @@
   function requestStatusChange(selectEl, rowNum) {
     const nextStatus = selectEl.value;
     const target = appData.bookings.find(b => Number(b.rowNum) === Number(rowNum));
-    const prevStatus = target ? (target.status || 'Активний') : 'Активний';
+    const prevStatus = target ? getEffectiveBookingStatus(target) : 'Активний';
 
     selectEl.value = prevStatus;
 
@@ -1427,7 +1435,7 @@
     }
 
     list.innerHTML = dayBookings.map(b => {
-      const curStatus = b.status || 'Активний';
+      const curStatus = getEffectiveBookingStatus(b);
       const statusOptions = ['Активний', 'Завершено', "Не з'явився", 'Скасовано']
         .map(st => `<option value="${st}" ${curStatus === st ? 'selected' : ''}>${st}</option>`)
         .join('');
