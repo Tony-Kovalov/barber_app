@@ -912,7 +912,7 @@
       renderDates('staffDatesList', false);
 
       const manDate = document.getElementById('manDateSelect');
-      if (manDate) {
+      if (manDate && Array.from(manDate.options).some(opt => opt.value === d)) {
         manDate.value = d;
         updateManualTimes();
       }
@@ -1194,6 +1194,8 @@
       });
       loadVacationForMaster();
       renderDates('staffDatesList', false);
+      refreshManualDates();
+      updateManualTimes();
       tg.showAlert(vacationText ? `✅ Відпустку збережено: ${vacationText}` : '✅ Відпустку знято');
     } catch (err) {
       tg.showAlert('Помилка збереження: ' + err.message);
@@ -1479,11 +1481,8 @@
       ? '✖ Закрити форму запису'
       : '➕ Записати клієнта по телефону';
     if (isHidden) {
-      const dSelect = document.getElementById('manDateSelect');
-      if (state.staffDate) {
-        dSelect.value = state.staffDate;
-      }
       refreshManualServices();
+      refreshManualDates();
       updateManualTimes();
     }
   }
@@ -1504,12 +1503,37 @@
     }
   }
 
+  function refreshManualDates() {
+    const masterName = document.getElementById('manMasterSelect').value;
+    const masterObj = (appData.masters || []).find(m => m.name === masterName) || null;
+    const dSelect = document.getElementById('manDateSelect');
+    const prevVal = dSelect.value;
+
+    const dates = getDatesList(true, null);
+    dSelect.innerHTML = dates.map(item => {
+      const offTag = masterObj && isDayOffForMaster(item.fullDate, masterObj)
+        ? (isVacationForMaster(item.fullDate, masterObj) ? ' • відпустка' : ' • вихідний')
+        : '';
+      return `<option value="${item.fullDate}">${item.label}${offTag}</option>`;
+    }).join('');
+
+    if (prevVal && dates.some(d => d.fullDate === prevVal)) {
+      dSelect.value = prevVal;
+    } else if (state.staffDate && dates.some(d => d.fullDate === state.staffDate)) {
+      dSelect.value = state.staffDate;
+    }
+
+    dSelect.onchange = updateManualTimes;
+    dSelect.oninput = updateManualTimes;
+  }
+
   function initManualForm() {
     const mSelect = document.getElementById('manMasterSelect');
     if (appData.role === 'admin') {
       mSelect.innerHTML = appData.masters.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
       mSelect.onchange = () => {
         refreshManualServices();
+        refreshManualDates();
         updateManualTimes();
       };
     } else {
@@ -1520,29 +1544,24 @@
     refreshManualServices();
     document.getElementById('manServiceSelect').onchange = updateManualTimes;
 
-    const dSelect = document.getElementById('manDateSelect');
-    dSelect.innerHTML = getDatesList(true)
-      .map(item => `<option value="${item.fullDate}">${item.label}</option>`)
-      .join('');
-    dSelect.onchange = updateManualTimes;
-    dSelect.oninput = updateManualTimes;
-
+    refreshManualDates();
     updateManualTimes();
   }
 
   function updateManualTimes() {
     const masterName = document.getElementById('manMasterSelect').value;
     const masterObj = (appData.masters || []).find(m => m.name === masterName) || null;
-    const dateStr = String(document.getElementById('manDateSelect').value).trim();
+    const dateStr = String(document.getElementById('manDateSelect').value || '').trim();
 
-    if (isDayOffForMaster(dateStr, masterObj)) {
-      document.getElementById('manTimeSelect').innerHTML = '<option value="">Вихідний або відпустка</option>';
+    if (!dateStr) {
+      document.getElementById('manTimeSelect').innerHTML = '<option value="">Немає вікон</option>';
       return;
     }
 
     const availableServices = getServicesForMaster(masterObj);
     const srvId = document.getElementById('manServiceSelect').value;
-    const srv = availableServices.find(s => String(s.id) === String(srvId)) || (appData.services || []).find(s => String(s.id) === String(srvId));
+    const srv = availableServices.find(s => String(s.id) === String(srvId))
+      || (appData.services || []).find(s => String(s.id) === String(srvId));
     const slotsNeeded = srv ? Number(srv.slots) : 1;
 
     const busySet = new Set(
